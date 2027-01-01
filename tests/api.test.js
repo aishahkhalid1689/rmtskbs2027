@@ -73,3 +73,81 @@ test('PIN salah 10 kali dikunci 15 minit, kemudian dibuka', () => {
   b.advance(15 * 60 + 1);
   assert.ok(cuba(pin).ok);
 });
+
+function admin(b) {
+  return b.call({ action: 'login', role: 'admin', pin: b.pins().admin }).token;
+}
+const murid = (n) => Array.from({ length: n }, (_, i) => ({ nama: 'Murid ' + i, kelas: i % 2 ? '1 Bestari' : '2 Amanah' }));
+
+test('F-02: token guru ditolak untuk semua tindakan admin', () => {
+  const b = ready();
+  const { token } = b.call({ action: 'login', role: 'guru', pin: b.pins().guru });
+  for (const action of ['uploadMurid', 'saveRehat', 'saveKelas', 'saveGuru', 'changePin']) {
+    assert.strictEqual(b.call({ action, token, rows: murid(1) }).code, 'DILARANG', action);
+  }
+  assert.strictEqual(b.sheets.Murid.rows.length, 1);
+});
+
+test('F-03: 120 murid, muat naik semula tiada pendua, yang hilang dinyahaktifkan', () => {
+  const b = ready();
+  const token = admin(b);
+  const pratonton = b.call({ action: 'uploadMurid', token, rows: murid(120), pratonton: true });
+  assert.strictEqual(pratonton.ringkasan.baharu, 120);
+  assert.strictEqual(b.sheets.Murid.rows.length, 1);
+
+  assert.strictEqual(b.call({ action: 'uploadMurid', token, rows: murid(120) }).murid.length, 120);
+  const lagi = b.call({ action: 'uploadMurid', token, rows: murid(120) });
+  assert.deepStrictEqual([lagi.ringkasan.baharu, lagi.ringkasan.dikekalkan], [0, 120]);
+  assert.strictEqual(b.sheets.Murid.rows.length, 121);
+  assert.strictEqual(b.sheets.Kelas.rows.length, 3);
+
+  const kurang = b.call({ action: 'uploadMurid', token, rows: murid(100) });
+  assert.strictEqual(kurang.ringkasan.dinyahaktifkan.length, 20);
+  assert.strictEqual(kurang.murid.length, 100);
+  assert.strictEqual(b.sheets.Murid.rows.length, 121);
+  assert.strictEqual(b.call({ action: 'uploadMurid', token, rows: murid(120) }).murid.length, 120);
+});
+
+test('F-03: input tidak sah ditolak dan formula dineutralkan', () => {
+  const b = ready();
+  const token = admin(b);
+  const naik = (rows) => b.call({ action: 'uploadMurid', token, rows });
+  assert.strictEqual(naik([]).code, 'INPUT');
+  assert.strictEqual(naik(murid(501)).code, 'INPUT');
+  assert.strictEqual(naik([{ nama: 'Ali', kelas: '' }]).code, 'INPUT');
+  assert.strictEqual(naik([{ nama: 'Ali', kelas: '1A' }, { nama: ' ali ', kelas: '1a' }]).code, 'INPUT');
+  assert.strictEqual(naik([{ nama: '=HYPERLINK("x")', kelas: '1A' }]).murid[0].nama, 'HYPERLINK("X")');
+});
+
+test('F-04 dan F-05: waktu rehat, kelas dan guru', () => {
+  const b = ready();
+  const token = admin(b);
+  b.call({ action: 'uploadMurid', token, rows: murid(4) });
+  const baru = b.call({ action: 'saveRehat', token, rehat: { nama: 'Rehat 3', masa: '10:30' } });
+  const r3 = baru.rehat.find((r) => r.nama === 'Rehat 3');
+  assert.strictEqual(r3.masa, '10:30');
+  const set = b.call({ action: 'saveKelas', token, senarai: [{ kelas: '1 BESTARI', rehat_id: r3.id }] });
+  assert.strictEqual(set.kelas.find((k) => k.kelas === '1 BESTARI').rehat_id, r3.id);
+  assert.strictEqual(b.call({ action: 'saveKelas', token, senarai: [{ kelas: '9 X', rehat_id: 'R1' }] }).code, 'INPUT');
+  const mati = b.call({ action: 'saveRehat', token, rehat: { id: r3.id, nama: 'Rehat 3', aktif: false } });
+  assert.strictEqual(mati.kelas.find((k) => k.kelas === '1 BESTARI').rehat_id, '');
+  assert.strictEqual(mati.semuaRehat.length, 3);
+
+  const g = b.call({ action: 'saveGuru', token, guru: { nama: 'Cikgu A' } });
+  assert.strictEqual(g.guru.length, 1);
+  assert.strictEqual(b.call({ action: 'saveGuru', token, guru: { nama: 'cikgu a' } }).code, 'INPUT');
+  const off = b.call({ action: 'saveGuru', token, guru: { id: g.guru[0].id, nama: 'Cikgu A', aktif: false } });
+  assert.deepStrictEqual([off.guru.length, off.semuaGuru.length], [0, 1]);
+});
+
+test('F-02: tukar PIN membatalkan token lama; PIN guru dan admin mesti berbeza', () => {
+  const b = ready();
+  const token = admin(b);
+  const pins = b.pins();
+  assert.strictEqual(b.call({ action: 'changePin', token, role: 'guru', pin: pins.admin }).code, 'INPUT');
+  assert.strictEqual(b.call({ action: 'changePin', token, role: 'guru', pin: '12' }).code, 'INPUT');
+  const baharu = pins.admin === '246810' ? '135791' : '246810';
+  assert.ok(b.call({ action: 'changePin', token, role: 'guru', pin: baharu }).ok);
+  assert.strictEqual(b.call({ action: 'bootstrap', token }).code, 'TOKEN');
+  assert.ok(b.call({ action: 'login', role: 'guru', pin: baharu }).ok);
+});

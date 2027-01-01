@@ -1,5 +1,5 @@
 /**
- * e-RMT SK Batu Sembilan - API (Fasa 0 dan 1)
+ * e-RMT SK Batu Sembilan - API (Fasa 0 hingga 2)
  * Rujuk docs/05-BSD.md. Tiada PIN atau rahsia ditulis dalam kod ini.
  */
 
@@ -115,6 +115,10 @@ function doPost(e) {
     if (!sesi) return json_(ralat_('TOKEN', 'Sila masukkan PIN semula.'));
 
     if (req.action === 'bootstrap') return json_(bootstrap_(sesi));
+    if (TINDAKAN_ADMIN.hasOwnProperty(req.action)) {
+      if (sesi.role !== 'admin') return json_(ralat_('DILARANG', 'Untuk admin sahaja.'));
+      return json_(denganKunci_(function () { return TINDAKAN_ADMIN[req.action](req, sesi); }));
+    }
     return json_(ralat_('ACTION', 'Tindakan tidak dikenali.'));
   } catch (err) {
     console.error(err);
@@ -185,7 +189,7 @@ function semakToken_(token) {
 }
 
 function bootstrap_(sesi) {
-  var aktif = function (r) { return r.aktif === true || String(r.aktif).toUpperCase() === 'TRUE'; };
+  var aktif = aktif_;
   var pilih = function (senarai, medan) {
     return senarai.map(function (r) {
       var o = {};
@@ -194,16 +198,243 @@ function bootstrap_(sesi) {
     });
   };
 
-  var rehat = baca_('Rehat').filter(aktif).sort(function (a, b) { return a.susunan - b.susunan; });
-  return {
+  var semuaRehat = baca_('Rehat').sort(function (a, b) { return a.susunan - b.susunan; });
+  var semuaGuru = baca_('Guru');
+  var hasil = {
     ok: true,
     role: sesi.role,
     masa: Utilities.formatDate(new Date(), ZON, "yyyy-MM-dd'T'HH:mm:ss"),
-    guru: pilih(baca_('Guru').filter(aktif), ['id', 'nama']),
-    rehat: pilih(rehat, ['id', 'nama', 'masa']),
+    guru: pilih(semuaGuru.filter(aktif), ['id', 'nama']),
+    rehat: pilih(semuaRehat.filter(aktif), ['id', 'nama', 'masa']),
     kelas: pilih(baca_('Kelas'), ['kelas', 'rehat_id']),
     murid: pilih(baca_('Murid').filter(aktif), ['id', 'nama', 'kelas'])
   };
+  if (sesi.role === 'admin') {
+    var denganStatus = function (senarai, medan) {
+      return pilih(senarai, medan).map(function (o, i) { o.aktif = aktif(senarai[i]); return o; });
+    };
+    hasil.semuaGuru = denganStatus(semuaGuru, ['id', 'nama']);
+    hasil.semuaRehat = denganStatus(semuaRehat, ['id', 'nama', 'masa']);
+  }
+  return hasil;
+}
+
+/* ---------- Fasa 2: tindakan admin ---------- */
+
+var TINDAKAN_ADMIN = {
+  uploadMurid: uploadMurid_,
+  saveRehat: saveRehat_,
+  saveKelas: saveKelas_,
+  saveGuru: saveGuru_,
+  changePin: changePin_
+};
+
+function denganKunci_(fn) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    return fn();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Bandingkan fail dengan senarai sedia ada. req.pratonton = true: kira sahaja.
+ * Tiada rekod dipadam; yang tiada dalam fail dinyahaktifkan.
+ */
+function uploadMurid_(req, sesi) {
+  var rows = req.rows;
+  if (!Array.isArray(rows) || !rows.length) return ralat_('INPUT', 'Fail tiada murid.');
+  if (rows.length > 500) return ralat_('INPUT', 'Maksimum 500 baris.');
+
+  var dalamFail = {};
+  var senarai = [];
+  for (var i = 0; i < rows.length; i++) {
+    var nama = bersih_(rows[i] && rows[i].nama);
+    var kelas = bersih_(rows[i] && rows[i].kelas);
+    if (!nama || !kelas) return ralat_('INPUT', 'Nama dan kelas wajib diisi.');
+    var k = nama + '|' + kelas;
+    if (dalamFail[k]) return ralat_('INPUT', 'Nama berganda: ' + nama + ' (' + kelas + ')');
+    dalamFail[k] = true;
+    senarai.push({ nama: nama, kelas: kelas, kunci: k });
+  }
+
+  var murid = baca_('Murid');
+  var sedia = {};
+  murid.forEach(function (m) { sedia[bersih_(m.nama) + '|' + bersih_(m.kelas)] = m; });
+
+  var kini = new Date();
+  var baharu = [];
+  var dikekalkan = 0;
+  var dinyahaktifkan = [];
+
+  senarai.forEach(function (r) {
+    var m = sedia[r.kunci];
+    if (!m) {
+      murid.push({ id: Utilities.getUuid(), nama: r.nama, kelas: r.kelas, aktif: true, dikemaskini: kini });
+      baharu.push({ nama: r.nama, kelas: r.kelas });
+      return;
+    }
+    dikekalkan++;
+    if (!aktif_(m)) { m.aktif = true; m.dikemaskini = kini; }
+  });
+  murid.forEach(function (m) {
+    var k = bersih_(m.nama) + '|' + bersih_(m.kelas);
+    if (!dalamFail[k] && aktif_(m)) {
+      dinyahaktifkan.push({ nama: String(m.nama), kelas: String(m.kelas) });
+      m.aktif = false;
+      m.dikemaskini = kini;
+    }
+  });
+
+  var ringkasan = { baharu: baharu.length, dikekalkan: dikekalkan, dinyahaktifkan: dinyahaktifkan };
+  if (req.pratonton) return { ok: true, ringkasan: ringkasan };
+
+  var kelasList = baca_('Kelas');
+  var adaKelas = {};
+  kelasList.forEach(function (x) { adaKelas[bersih_(x.kelas)] = true; });
+  senarai.forEach(function (r) {
+    if (!adaKelas[r.kelas]) {
+      adaKelas[r.kelas] = true;
+      kelasList.push({ kelas: r.kelas, rehat_id: '' });
+    }
+  });
+
+  tulis_('Kelas', kelasList);
+  tulis_('Murid', murid);
+  var hasil = bootstrap_(sesi);
+  hasil.ringkasan = ringkasan;
+  return hasil;
+}
+
+function saveRehat_(req, sesi) {
+  var input = req.rehat || {};
+  var nama = bersihLabel_(input.nama);
+  var masa = String(input.masa || '').trim();
+  if (!nama) return ralat_('INPUT', 'Nama waktu rehat wajib diisi.');
+  if (masa && !/^([01]\d|2[0-3]):[0-5]\d$/.test(masa)) return ralat_('INPUT', 'Masa tidak sah.');
+
+  var rehat = baca_('Rehat');
+  var rekod = simpanRekod_(rehat, input, nama, 'R', 'Waktu rehat');
+  if (rekod.ok === false) return rekod;
+  rekod.masa = masa;
+  if (!rekod.susunan) {
+    rekod.susunan = rehat.reduce(function (n, r) { return Math.max(n, Number(r.susunan) || 0); }, 0) + 1;
+  }
+  tulis_('Rehat', rehat);
+
+  // Kelas bagi waktu rehat yang dinyahaktifkan kembali "belum ditetapkan"
+  if (!rekod.aktif) {
+    var kelas = baca_('Kelas');
+    kelas.forEach(function (k) { if (String(k.rehat_id) === String(rekod.id)) k.rehat_id = ''; });
+    tulis_('Kelas', kelas);
+  }
+  return bootstrap_(sesi);
+}
+
+function saveGuru_(req, sesi) {
+  var input = req.guru || {};
+  var nama = bersihLabel_(input.nama);
+  if (!nama) return ralat_('INPUT', 'Nama guru wajib diisi.');
+
+  var guru = baca_('Guru');
+  var rekod = simpanRekod_(guru, input, nama, 'G', 'Nama guru');
+  if (rekod.ok === false) return rekod;
+  tulis_('Guru', guru);
+  return bootstrap_(sesi);
+}
+
+/** Tambah atau kemas kini satu rekod {id, nama, aktif}. */
+function simpanRekod_(senarai, input, nama, awalan, label) {
+  var id = String(input.id || '');
+  var rekod = null;
+  for (var i = 0; i < senarai.length; i++) {
+    if (id && String(senarai[i].id) === id) rekod = senarai[i];
+    else if (String(senarai[i].nama).toLowerCase() === nama.toLowerCase()) {
+      return ralat_('INPUT', label + ' sudah wujud.');
+    }
+  }
+  if (id && !rekod) return ralat_('INPUT', 'Rekod tidak wujud.');
+  if (!rekod) {
+    rekod = { id: awalan + Utilities.getUuid().slice(0, 8) };
+    senarai.push(rekod);
+  }
+  rekod.nama = nama;
+  rekod.aktif = input.aktif !== false;
+  return rekod;
+}
+
+function saveKelas_(req, sesi) {
+  var kelas = baca_('Kelas');
+  var ikutNama = {};
+  kelas.forEach(function (k) { ikutNama[String(k.kelas)] = k; });
+  var rehatAktif = {};
+  baca_('Rehat').filter(aktif_).forEach(function (r) { rehatAktif[String(r.id)] = true; });
+
+  var senarai = Array.isArray(req.senarai) ? req.senarai : [];
+  for (var i = 0; i < senarai.length; i++) {
+    var rekod = ikutNama[String(senarai[i].kelas)];
+    var rehatId = String(senarai[i].rehat_id || '');
+    if (!rekod || (rehatId && !rehatAktif[rehatId])) {
+      return ralat_('INPUT', 'Kelas atau waktu rehat tidak wujud.');
+    }
+    rekod.rehat_id = rehatId;
+  }
+  tulis_('Kelas', kelas);
+  return bootstrap_(sesi);
+}
+
+function changePin_(req) {
+  var role = req.role === 'admin' ? 'admin' : 'guru';
+  var pin = String(req.pin || '');
+  if (!/^\d{6}$/.test(pin)) return ralat_('INPUT', 'PIN mesti 6 digit.');
+
+  var props = PropertiesService.getScriptProperties();
+  var hash = hashPin_(props.getProperty('SALT'), pin);
+  if (hash === props.getProperty(role === 'admin' ? 'HASH_GURU' : 'HASH_ADMIN')) {
+    return ralat_('INPUT', 'PIN guru dan admin mesti berbeza.');
+  }
+  var baharu = { VERSI_PIN: String(Number(props.getProperty('VERSI_PIN')) + 1) };
+  baharu[role === 'admin' ? 'HASH_ADMIN' : 'HASH_GURU'] = hash;
+  props.setProperties(baharu);
+  return { ok: true };
+}
+
+function aktif_(r) {
+  return r.aktif === true || String(r.aktif).toUpperCase() === 'TRUE';
+}
+
+// Buang ruang berlebihan dan aksara formula di awal teks (TRD 6)
+function bersihLabel_(teks) {
+  return String(teks == null ? '' : teks).replace(/\s+/g, ' ')
+    .replace(/^[\s=+\-@]+/, '').trim().slice(0, 100);
+}
+
+// Nama murid dan kelas disimpan dalam huruf besar (BSD 3)
+function bersih_(teks) {
+  return bersihLabel_(teks).toUpperCase();
+}
+
+/** Tulis semula semua baris data dalam satu operasi. Senarai tidak pernah mengecil. */
+function tulis_(nama, senarai) {
+  if (!senarai.length) return;
+  var header = TAB[nama];
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(nama);
+  var nilai = senarai.map(function (o) {
+    return header.map(function (h) { return o[h] == null ? '' : o[h]; });
+  });
+  // Baris kosong di tengah ditapis semasa baca, jadi kosongkan baki di bawah
+  while (nilai.length < sheet.getLastRow() - 1) {
+    nilai.push(header.map(function () { return ''; }));
+  }
+  // Teks kekal teks: "1/2" tidak boleh jadi tarikh
+  header.forEach(function (h, i) {
+    if (['id', 'nama', 'kelas', 'rehat_id', 'masa'].indexOf(h) >= 0) {
+      sheet.getRange(2, i + 1, nilai.length, 1).setNumberFormat('@');
+    }
+  });
+  sheet.getRange(2, 1, nilai.length, header.length).setValues(nilai);
 }
 
 /** Baca satu tab sebagai senarai objek mengikut header. */

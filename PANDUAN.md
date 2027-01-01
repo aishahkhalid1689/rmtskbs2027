@@ -42,3 +42,23 @@ Setiap kali `Code.gs` diubah: **Deploy > Manage deployments > Edit > Version: Ne
 | PIN salah 10 kali | "Terlalu banyak cubaan", dikunci 15 minit |
 
 Buat ujian kunci paling akhir.
+
+## Fasa 2: Tetapan dan muat naik murid
+
+Kemas kini dahulu:
+1. Apps Script: ganti seluruh kod dengan `apps-script/Code.gs` yang baharu, **Save**.
+2. **Deploy > Manage deployments > Edit > Version: New version > Deploy**. URL kekal sama.
+3. Muat turun ZIP semula dan buka `web/index.html`.
+
+Kemudian, sebagai admin:
+1. **Tetapan**: isi masa waktu rehat dan tambah nama guru.
+2. **Murid RMT**: pilih fail Excel (lajur `NAMA` atau `NAMA MURID`, dan `KELAS`), semak pratonton, tekan **Sahkan**.
+3. **Tetapan > Kelas**: pilih waktu rehat bagi setiap kelas, tekan **Simpan kelas**.
+
+| Ujian | Lulus bila |
+|-------|-----------|
+| Muat naik senarai | Jumlah murid sama dengan fail |
+| Muat naik fail sama sekali lagi | "0 baharu", tiada nama berganda |
+| Kelas belum ada waktu rehat | Amaran keluar |
+| Tambah nama guru | Muncul di skrin pilih nama |
+| Tukar PIN | Semua telefon diminta PIN baharu |

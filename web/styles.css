@@ -53,6 +53,27 @@ nav svg { width: 22px; height: 22px; }
   background: var(--teks); color: var(--putih); padding: 8px 16px; border-radius: 10px;
   z-index: 10; font-size: 14px; white-space: nowrap; }
 
+/* Fasa 2 */
+h3 { font-size: 18px; font-weight: 600; margin: 0 0 8px; }
+.isi > * { margin-bottom: 16px; }
+.amaran { background: var(--krim-kuning); color: var(--amaran); padding: 8px 16px; border-radius: 10px; }
+.berjaya { color: #2F6B4F; font-weight: 600; }
+.kandungan input, select { min-height: 44px; padding: 8px 12px; font: inherit; max-width: 100%;
+  border: 2px solid #cfd6d4; border-radius: 10px; background: var(--putih); color: var(--teks); }
+input[type="search"] { width: 100%; }
+.baris { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.baris input[type="text"] { flex: 1 1 180px; min-width: 0; }
+label.baris { justify-content: space-between; min-height: 44px; }
+.tidak-aktif input { color: var(--teks-2); background: #eef0ef; }
+ul { max-height: 200px; overflow-y: auto; padding-left: 24px; }
+.kad table { display: block; max-height: 60vh; overflow-y: auto; border-collapse: collapse; }
+thead, tbody, tr { width: 100%; }
+thead, tbody { display: table; table-layout: fixed; }
+thead { position: sticky; top: 0; }
+th { background: var(--mint); }
+th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e6e1da; overflow-wrap: anywhere; }
+th:last-child, td:last-child { width: 30%; }
+
 @media (min-width: 1024px) {
   nav { inset: 0 auto 0 0; width: 240px; flex-direction: column; padding: 16px 8px;
     border-top: 0; border-right: 1px solid #e6e1da; }
