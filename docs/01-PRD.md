@@ -62,7 +62,7 @@ Senarai murid RMT, tandaan kehadiran dan pengiraan peratus perlu diuruskan di sa
 - "3 hari" bermaksud 3 hari kalendar selepas tarikh rekod.
 - Bilangan waktu rehat tidak ditetapkan; admin boleh tambah seberapa yang perlu.
 - Admin mengisi senarai nama guru sendiri.
-- Google Sheets, Apps Script dan Netlify digunakan.
+- Google Sheets, Apps Script dan Cloudflare Workers digunakan.
 
 ## 9. Soalan Terbuka
 - Apakah waktu rehat sebenar dan kelas bagi setiap satu? (Boleh diisi dalam sistem kemudian.)

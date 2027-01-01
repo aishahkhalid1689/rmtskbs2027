@@ -1,7 +1,7 @@
 # TRD: e-RMT SK Batu Sembilan
 
 ## 1. Overview
-PWA (HTML/CSS/JS) dihos di Netlify. Semua data dibaca dan ditulis melalui Google Apps Script Web App ke satu Google Sheet. Telefon menyimpan salinan senarai murid dan barisan rekod yang belum dihantar.
+PWA (HTML/CSS/JS) dihos di Cloudflare Workers. Semua data dibaca dan ditulis melalui Google Apps Script Web App ke satu Google Sheet. Telefon menyimpan salinan senarai murid dan barisan rekod yang belum dihantar.
 
 ## 2. Technical Goals
 - Berfungsi di telefon dan laptop, boleh "Add to Home Screen".
@@ -18,12 +18,12 @@ PWA (HTML/CSS/JS) dihos di Netlify. Semua data dibaca dan ditulis melalui Google
 | Backend | Google Apps Script | API, semakan PIN dan role | Percuma |
 | Database | Google Sheets | Data | Data kecil, mudah disemak |
 | Auth | PIN bersama + PIN admin, token bertandatangan | F-01, F-02 | Ringkas untuk guru |
-| Hosting | Netlify (kod di GitHub) | Laman | Percuma, deploy automatik |
+| Hosting | Cloudflare Workers (kod di GitHub) | Laman | Percuma, deploy automatik |
 
 ## 4. Seni Bina
 ```mermaid
 flowchart LR
-  P[Portal HEM] -->|pautan| W[e-RMT di Netlify]
+  P[Portal HEM] -->|pautan| W[e-RMT di Cloudflare Workers]
   W <--> C[(Simpanan telefon)]
   W -->|HTTPS POST| A[Apps Script API]
   A --> S[(Google Sheets)]
@@ -47,14 +47,14 @@ flowchart LR
 - Backup: salinan Sheet setiap bulan.
 
 ## 7. Had & Kuota Platform
-- Had masa jalan dan kuota Apps Script, had sel Google Sheets dan had percuma Netlify: perlu disahkan pada dokumentasi semasa. Jangkaan penggunaan sistem ini kecil.
+- Had masa jalan dan kuota Apps Script, had sel Google Sheets dan had percuma Cloudflare Workers: perlu disahkan pada dokumentasi semasa. Jangkaan penggunaan sistem ini kecil.
 - Tulisan serentak dikawal dengan `LockService`.
 
 ## 8. Integrasi
 Pautan daripada Portal HEM sahaja (F-12). Tiada integrasi dengan sistem kehadiran kelas.
 
 ## 9. Deployment & Environment
-- Kod: repo GitHub. Laman: Netlify. API: Apps Script yang terikat pada Sheet.
+- Kod: repo GitHub. Laman: Cloudflare Workers. API: Apps Script yang terikat pada Sheet.
 - Akaun sebaiknya akaun rasmi sekolah atau unit HEM supaya mudah diserahkan.
 - URL Web App diletak dalam `config.js`. URL ini bukan rahsia.
 

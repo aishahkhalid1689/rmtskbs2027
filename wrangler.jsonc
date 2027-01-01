@@ -1,0 +1,6 @@
+// Laman statik di Cloudflare Workers: hanya folder web diterbitkan
+{
+  "name": "ermt-skbs",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./web" }
+}

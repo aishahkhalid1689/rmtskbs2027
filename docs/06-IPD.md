@@ -4,10 +4,10 @@
 Bina berfasa: data dan akses dahulu, kemudian tetapan, kehadiran, offline, laporan dan deploy. Uji setiap fasa sebelum sambung.
 
 ## 2. Goals
-Sistem live di Netlify, dipautkan pada Portal HEM, diuji di telefon kantin dan diguna oleh guru bertugas RMT.
+Sistem live di Cloudflare Workers, dipautkan pada Portal HEM, diuji di telefon kantin dan diguna oleh guru bertugas RMT.
 
 ## 3. Prasyarat
-- Akaun Google, GitHub dan Netlify (disediakan oleh sekolah atau pemilik projek)
+- Akaun Google, GitHub dan Cloudflare Workers (disediakan oleh sekolah atau pemilik projek)
 - Fail Excel murid RMT (NAMA, KELAS)
 - Senarai nama guru bertugas
 - Waktu rehat dan kelas bagi setiap satu
@@ -54,7 +54,7 @@ Anggaran masa ialah masa kerja kasar, termasuk ujian.
 
 **Fasa 6**
 - [ ] 6.1 Jalankan pelan testing
-- [ ] 6.2 Deploy ke Netlify
+- [ ] 6.2 Deploy ke Cloudflare Workers
 - [ ] 6.3 Tukar pautan kad RMT di Portal HEM kepada URL e-RMT (F-12)
 
 ## 6. Pelan Testing
@@ -74,7 +74,7 @@ Anggaran masa ialah masa kerja kasar, termasuk ujian.
 1. Di Apps Script: Deploy > New deployment > Web app. Execute as: Me. Access: Anyone.
 2. Salin URL Web App ke dalam `config.js`.
 3. Muat naik kod ke GitHub.
-4. Di Netlify: Add new site > Import from GitHub > pilih repo > Deploy.
+4. Di Cloudflare Workers: Workers & Pages > Create application > Import a repository > pilih repo > Deploy.
 5. Buka URL di telefon, masuk dengan PIN, pilih "Add to Home Screen".
 6. Selepas mengubah kod Apps Script: Manage deployments > Edit > New version.
 

@@ -88,12 +88,12 @@ Internet masih diperlukan. Simpanan offline dibina pada Fasa 4.
 
 ## Fasa 4: Offline (PWA)
 
-`Code.gs` tidak berubah. Offline hanya boleh diuji apabila laman dibuka melalui `https`, bukan fail ZIP, jadi sambungkan Netlify:
+`Code.gs` tidak berubah. Offline hanya boleh diuji apabila laman dibuka melalui `https`, bukan fail ZIP, jadi terbitkan di Cloudflare (pelan percuma). Nama butang mungkin berbeza sedikit.
 
-1. Buka https://app.netlify.com dan daftar dengan akaun GitHub.
-2. **Add new project > Import an existing project > GitHub**, pilih `rmtskbs2027`.
-3. Branch: `claude/gifted-thompson-dzkbib`. Build command dibiarkan kosong. Publish directory: `web`.
-4. **Deploy**, kemudian buka URL di telefon dalam Chrome (Android) atau Safari (iPhone).
+1. Log masuk https://dash.cloudflare.com.
+2. **Workers & Pages > Create application > Import a repository**, sambung GitHub dan pilih `rmtskbs2027`.
+3. Project name: `ermt-skbs` (mesti sama dengan `wrangler.jsonc`). Build command kosong. Deploy command: `npx wrangler deploy`.
+4. Production branch: `claude/gifted-thompson-dzkbib`. Tekan **Deploy**, kemudian buka URL `.workers.dev` di telefon dalam Chrome (Android) atau Safari (iPhone).
 5. Pilih **Add to Home Screen**, buka dari ikon, masuk PIN, pilih nama, dan buka **Kehadiran** sekali semasa online.
 
 | Ujian (di telefon) | Lulus bila |

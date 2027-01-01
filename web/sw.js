@@ -1,7 +1,7 @@
 /* Rangkaian dahulu supaya kemas kini terus sampai; salinan disimpan untuk offline. */
-var CACHE = 'ermt-v1';
+var CACHE = 'ermt-v2';
 var FAIL = [
-  './', 'index.html', 'styles.css', 'config.js', 'simpanan.js', 'app.js',
+  './', 'styles.css', 'config.js', 'simpanan.js', 'app.js',
   'vendor/xlsx.full.min.js', 'manifest.webmanifest',
   'ikon/ikon-192.png', 'ikon/ikon-512.png'
 ];
