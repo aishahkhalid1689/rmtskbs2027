@@ -103,3 +103,14 @@ Internet masih diperlukan. Simpanan offline dibina pada Fasa 4.
 | Dua telefon hantar sesi sama | Amaran, tiada timpa senyap |
 
 Rekod hanya dihantar semasa aplikasi terbuka (atau apabila dibuka semula).
+
+## Fasa 5: Dashboard, laporan dan cetak
+
+Kemas kini `Code.gs` dan deploy **New version**. Laman di Cloudflare dikemas kini sendiri.
+
+| Ujian | Lulus bila |
+|-------|-----------|
+| Dashboard selepas hantar kehadiran | Hadir hari ini dan "38/40 hadir" sama dengan Sheet |
+| Laporan harian | Jumlah hadir dan tidak hadir betul bagi setiap waktu rehat |
+| Laporan bulanan | Peratus sama dengan kiraan manual (hadir / semua rekod x 100) |
+| Cetak / PDF | Menu dan butang tidak ikut dicetak |

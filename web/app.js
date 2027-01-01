@@ -1,4 +1,4 @@
-/* e-RMT: Fasa 1-4 (S-01, S-03, S-05, S-06, S-07 dan navigasi). Rujuk docs/03-AFD.md dan 04-DBD.md. */
+/* e-RMT: skrin S-01 hingga S-07 dan navigasi. Rujuk docs/03-AFD.md dan 04-DBD.md. */
 (function () {
   'use strict';
 
@@ -26,11 +26,11 @@
   };
 
   var SKRIN = {
-    dashboard: { tajuk: 'Dashboard', fasa: 'Fasa 5' },
-    kehadiran: { tajuk: 'Kehadiran', fasa: 'Fasa 3' },
-    laporan: { tajuk: 'Laporan', fasa: 'Fasa 5' },
-    murid: { tajuk: 'Murid RMT', fasa: 'Fasa 2' },
-    tetapan: { tajuk: 'Tetapan', fasa: 'Fasa 2', admin: true }
+    dashboard: { tajuk: 'Dashboard' },
+    kehadiran: { tajuk: 'Kehadiran' },
+    laporan: { tajuk: 'Laporan' },
+    murid: { tajuk: 'Murid RMT' },
+    tetapan: { tajuk: 'Tetapan', admin: true }
   };
 
   /* ---------- Bantuan ---------- */
@@ -220,7 +220,7 @@
         kemasLencana();
         if (keputusan.indexOf('token') >= 0 && !sesi()) { pergi('masuk'); return; }
         var berubah = keputusan.some(function (r) { return r !== 'offline' && r !== 'token'; });
-        if (berubah && location.hash === '#kehadiran') papar();
+        if (berubah && (location.hash === '#kehadiran' || location.hash === '#dashboard')) papar();
       });
     }).catch(function () {});
   }
@@ -343,6 +343,191 @@
     if (!tiada.length) return null;
     return el('p', { class: 'amaran', role: 'status' },
       'Amaran: kelas belum ada waktu rehat: ' + tiada.join(', '));
+  }
+
+  /* ---------- S-02 Dashboard ---------- */
+
+  function kadStatistik(kelas, label, angka) {
+    return el('div', { class: 'statistik ' + kelas }, [el('span', {}, label), el('strong', {}, String(angka))]);
+  }
+
+  function skrinDashboard() {
+    var isi = el('div', { class: 'isi' }, el('p', { class: 'nota' }, 'Sedang memuatkan'));
+    var t = hariIni();
+
+    function muat() {
+      var lapuk = '';
+      tindakan('getHarian', { tarikh: t }).then(function (r) {
+        Simpanan.simpan('harian:' + t, r.sesi).catch(function () {});
+        Simpanan.simpan('masa:' + t, new Date().toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' }))
+          .catch(function () {});
+        return r.sesi;
+      }, function (err) {
+        if (!err.offline) throw err;
+        return Promise.all([Simpanan.ambil('harian:' + t), Simpanan.ambil('masa:' + t)]).then(function (c) {
+          lapuk = 'Offline: ' + (c[1] ? 'data dikemas kini pada ' + c[1] + '.' : 'rekod hari ini belum dapat disemak.');
+          return c[0] || [];
+        });
+      }).then(function (semuaSesi) {
+        return Simpanan.senarai('q:').then(function (antrian) { lukis(semuaSesi, antrian, lapuk); });
+      }).catch(function (err) {
+        isi.replaceChildren(el('p', { class: 'ralat', role: 'alert' }, err.message),
+          el('button', { onclick: muat }, 'Cuba lagi'));
+      });
+    }
+
+    function lukis(semuaSesi, antrian, lapuk) {
+      var hadir = 0, direkod = 0;
+      var baris = data.rehat.map(function (r) {
+        var rekodSesi = semuaSesi.filter(function (x) { return x.rehat_id === r.id; })[0];
+        var tertunggak = antrian.filter(function (x) { return x.kunci === t + '_' + r.id; })[0];
+        var teks = 'Belum direkod', kelas = 'lencana';
+        if (rekodSesi) {
+          var n = rekodSesi.rekod.filter(function (m) { return m.status === 'HADIR'; }).length;
+          hadir += n;
+          direkod++;
+          teks = n + '/' + rekodSesi.rekod.length + ' hadir';
+          kelas = 'lencana siap';
+        }
+        if (tertunggak) { teks = 'Belum dihantar'; kelas = 'lencana'; }
+        return el('a', { class: 'status-rehat', href: '#kehadiran', onclick: function () {
+          pilihTarikh = t;
+          pilihRehat = r.id;
+        } }, [el('span', {}, r.nama + (r.masa ? ' (' + r.masa + ')' : '')), el('span', { class: kelas }, teks)]);
+      });
+
+      var anak = [
+        lapuk ? el('p', { class: 'amaran' }, lapuk) : null,
+        el('div', { class: 'tiga-kad' }, [
+          kadStatistik('mint', 'Murid berdaftar', data.murid.filter(function (m) { return m.rmt; }).length),
+          kadStatistik('pic', 'Hadir hari ini', hadir),
+          kadStatistik('kuning', 'Sesi direkodkan', direkod + '/' + data.rehat.length)
+        ]),
+        el('section', { class: 'kad' }, [el('h2', {}, 'Waktu rehat')].concat(
+          baris.length ? baris : [el('p', {}, 'Tiada waktu rehat.')],
+          direkod ? [] : [el('p', { class: 'nota' }, 'Belum ada rekod hari ini')])),
+        el('button', { onclick: function () { pilihTarikh = ''; pergi('kehadiran'); } }, 'Tanda kehadiran')
+      ];
+      isi.replaceChildren.apply(isi, anak.filter(Boolean));
+    }
+
+    muat();
+    return [isi];
+  }
+
+  /* ---------- S-04 Laporan ---------- */
+
+  function peratus(o) {
+    return o.jumlah ? (Math.round(o.hadir * 1000 / o.jumlah) / 10).toFixed(1) + '%' : 'Tiada data';
+  }
+
+  function jadual(tajuk, baris) {
+    var sel = function (jenis, nilai) {
+      return el('tr', {}, nilai.map(function (x, i) {
+        return el(jenis, i && tajuk[i] !== 'Kelas' ? { class: 'angka' } : {}, String(x));
+      }));
+    };
+    return el('table', {}, [
+      el('thead', {}, sel('th', tajuk)),
+      el('tbody', {}, baris.map(function (b) { return sel('td', b); }))
+    ]);
+  }
+
+  function namaTempoh(jenis, nilai) {
+    var pilihanFormat = jenis === 'harian'
+      ? { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }
+      : { month: 'long', year: 'numeric', timeZone: 'UTC' };
+    return new Intl.DateTimeFormat('ms-MY', pilihanFormat)
+      .format(new Date(nilai + (jenis === 'harian' ? '' : '-01') + 'T00:00:00Z'));
+  }
+
+  function laporanHarian(semuaSesi) {
+    var hadir = 0, tiada = 0;
+    var baris = data.rehat.concat(semuaSesi.filter(function (x) {
+      // waktu rehat yang sudah dinyahaktifkan tetapi ada rekod
+      return !data.rehat.some(function (r) { return r.id === x.rehat_id; });
+    }).map(function (x) { return { id: x.rehat_id, nama: 'Rehat lama' }; })).map(function (r) {
+      var rekodSesi = semuaSesi.filter(function (x) { return x.rehat_id === r.id; })[0];
+      if (!rekodSesi) return [r.nama, '-', '-', 'Belum direkod'];
+      var h = rekodSesi.rekod.filter(function (m) { return m.status === 'HADIR'; }).length;
+      var x = rekodSesi.rekod.length - h;
+      hadir += h;
+      tiada += x;
+      return [r.nama, h, x, peratus({ hadir: h, jumlah: h + x })];
+    });
+    baris.push(['Jumlah', hadir, tiada, peratus({ hadir: hadir, jumlah: hadir + tiada })]);
+    return [el('section', { class: 'kad' }, jadual(['Waktu rehat', 'Hadir', 'Tidak hadir', 'Peratus'], baris))];
+  }
+
+  function laporanBulanan(r) {
+    var ikut = function (x, y) { return banding(x.kelas, y.kelas) || banding(x.nama || '', y.nama || ''); };
+    var murid = r.murid.slice().sort(ikut);
+    var bekas = el('div', {});
+    var cari = el('input', { type: 'search', class: 'tak-cetak', placeholder: 'Cari nama atau kelas', 'aria-label': 'Cari dalam laporan' });
+    function lukis() {
+      var q = cari.value.trim().toUpperCase();
+      bekas.replaceChildren(jadual(['Nama', 'Kelas', 'Hadir', 'Peratus'],
+        murid.filter(function (m) { return (m.nama + ' ' + m.kelas).indexOf(q) >= 0; })
+          .map(function (m) { return [m.nama, m.kelas, m.hadir + '/' + m.jumlah, peratus(m)]; })));
+    }
+    cari.addEventListener('input', lukis);
+    lukis();
+    return [
+      el('div', { class: 'statistik mint' }, [
+        el('span', {}, 'Peratus kehadiran (' + r.hari + ' hari direkodkan)'),
+        el('strong', {}, peratus(r.keseluruhan))
+      ]),
+      el('section', { class: 'kad' }, [el('h2', {}, 'Ikut kelas'),
+        jadual(['Kelas', 'Hadir', 'Peratus'], r.kelas.slice().sort(ikut).map(function (k) {
+          return [k.kelas, k.hadir + '/' + k.jumlah, peratus(k)];
+        }))]),
+      el('section', { class: 'kad' }, [el('h2', {}, 'Ikut murid'), cari, bekas])
+    ];
+  }
+
+  function skrinLaporan() {
+    var jenis = el('select', { 'aria-label': 'Jenis laporan' }, [
+      el('option', { value: 'harian' }, 'Harian'), el('option', { value: 'bulanan' }, 'Bulanan')]);
+    var tarikh = el('input', { type: 'date', max: hariIni(), 'aria-label': 'Tarikh laporan' });
+    tarikh.value = hariIni();
+    var bulan = el('input', { type: 'month', max: hariIni().slice(0, 7), placeholder: 'YYYY-MM', 'aria-label': 'Bulan laporan' });
+    bulan.value = hariIni().slice(0, 7);
+    var cetak = el('button', { class: 'sekunder', onclick: function () { window.print(); } }, 'Cetak / PDF');
+    var isi = el('div', { class: 'isi' });
+    var giliran = 0;
+
+    function muat() {
+      var harian = jenis.value === 'harian';
+      tarikh.hidden = !harian;
+      bulan.hidden = harian;
+      var nilai = harian ? tarikh.value : bulan.value;
+      var no = ++giliran;
+      cetak.disabled = true;
+      if (!nilai) { isi.replaceChildren(); return; }
+      isi.replaceChildren(el('p', { class: 'nota' }, 'Sedang memuatkan'));
+      tindakan(harian ? 'getHarian' : 'getBulanan', harian ? { tarikh: nilai } : { bulan: nilai }).then(function (r) {
+        if (no !== giliran) return;
+        if (harian ? !r.sesi.length : !r.keseluruhan.jumlah) {
+          isi.replaceChildren(el('div', { class: 'kad' }, 'Tiada rekod untuk tempoh ini'));
+          return;
+        }
+        var kepala = el('div', { class: 'cetak-sahaja' }, [
+          el('h2', {}, 'SK Batu Sembilan: Kehadiran Rancangan Makanan Tambahan (RMT)'),
+          el('p', {}, 'Laporan ' + jenis.value + ', ' + namaTempoh(jenis.value, nilai))
+        ]);
+        isi.replaceChildren.apply(isi, [kepala].concat(harian ? laporanHarian(r.sesi) : laporanBulanan(r)));
+        cetak.disabled = false;
+      }).catch(function (err) {
+        if (no !== giliran) return;
+        isi.replaceChildren(el('p', { class: 'ralat', role: 'alert' },
+          err.offline ? 'Offline: laporan memerlukan internet.' : err.message),
+          el('button', { onclick: muat }, 'Cuba lagi'));
+      });
+    }
+
+    [jenis, tarikh, bulan].forEach(function (x) { x.addEventListener('change', muat); });
+    muat();
+    return [el('div', { class: 'baris tak-cetak' }, [jenis, tarikh, bulan, cetak]), isi];
   }
 
   /* ---------- S-03 Kehadiran ---------- */
@@ -978,16 +1163,13 @@
       else if (nama === 'murid') anak = skrinMurid(s.role === 'admin');
       else if (nama === 'kehadiran') anak = skrinKehadiran();
       else if (nama === 'tetapan') anak = skrinTetapan();
-      else anak = [el('div', { class: 'kad' }, [
-        el('p', {}, 'Skrin ini akan dibina pada ' + info.fasa + '.'),
-        el('p', { class: 'nota' }, 'Data diterima: ' + data.murid.filter(function (m) { return m.rmt; }).length + ' murid RMT, ' +
-          data.rehat.length + ' waktu rehat, ' + data.guru.length + ' guru.')
-      ])];
+      else if (nama === 'laporan') anak = skrinLaporan();
+      else anak = skrinDashboard();
       isi.replaceChildren.apply(isi, anak.filter(Boolean));
     }
 
     // Tetapan perlu data penuh admin, bukan data yang dimuat sebagai guru
-    if (data && data.role === s.role && !data.offline && nama !== 'kehadiran') lukis();
+    if (data && data.role === s.role && !data.offline && nama !== 'kehadiran' && nama !== 'dashboard') lukis();
     else muatData().then(function (ok) { if (ok && isi.isConnected) lukis(); })
       .catch(function (err) { isi.replaceChildren(el('p', { class: 'ralat' }, err.message)); });
   }

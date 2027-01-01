@@ -1,5 +1,5 @@
 /**
- * e-RMT SK Batu Sembilan - API (Fasa 0 hingga 3)
+ * e-RMT SK Batu Sembilan - API (Fasa 0 hingga 5)
  * Rujuk docs/05-BSD.md. Tiada PIN atau rahsia ditulis dalam kod ini.
  */
 
@@ -115,6 +115,7 @@ function doPost(e) {
 
     if (req.action === 'bootstrap') return json_(bootstrap_(sesi));
     if (req.action === 'getHarian') return json_(getHarian_(req));
+    if (req.action === 'getBulanan') return json_(getBulanan_(req));
     if (req.action === 'submitSesi') {
       return json_(denganKunci_(function () { return submitSesi_(req, sesi); }));
     }
@@ -547,6 +548,43 @@ function getHarian_(req) {
     sesi: baca_('Sesi')
       .filter(function (s) { return teksTarikh_(s.tarikh) === tarikh; })
       .map(function (s) { return ringkasSesi_(s, nama, rekod[s.id] || []); })
+  };
+}
+
+/** Jumlah hadir dan jumlah rekod: keseluruhan, ikut kelas dan ikut murid. */
+function getBulanan_(req) {
+  var bulan = String(req.bulan || '');
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(bulan)) return ralat_('INPUT', 'Bulan tidak sah.');
+
+  var semua = { hadir: 0, jumlah: 0 };
+  var kelas = {};
+  var murid = {};
+  var hari = {};
+  var kira = function (o, hadir) { o.jumlah++; if (hadir) o.hadir++; };
+
+  baca_('Kehadiran').forEach(function (k) {
+    var tarikh = teksTarikh_(k.tarikh);
+    if (tarikh.slice(0, 7) !== bulan) return;
+    var hadir = k.status === 'HADIR';
+    var namaKelas = String(k.kelas);
+    hari[tarikh] = true;
+    kira(semua, hadir);
+    kelas[namaKelas] = kelas[namaKelas] || { kelas: namaKelas, hadir: 0, jumlah: 0 };
+    kira(kelas[namaKelas], hadir);
+    var m = murid[k.murid_id] = murid[k.murid_id] || { hadir: 0, jumlah: 0 };
+    m.nama = String(k.nama);
+    m.kelas = namaKelas;
+    kira(m, hadir);
+  });
+
+  var nilai = function (o) { return Object.keys(o).map(function (k) { return o[k]; }); };
+  return {
+    ok: true,
+    bulan: bulan,
+    hari: Object.keys(hari).length,
+    keseluruhan: semua,
+    kelas: nilai(kelas),
+    murid: nilai(murid)
   };
 }
 

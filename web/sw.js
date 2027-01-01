@@ -1,5 +1,5 @@
 /* Rangkaian dahulu supaya kemas kini terus sampai; salinan disimpan untuk offline. */
-var CACHE = 'ermt-v2';
+var CACHE = 'ermt-v3';
 var FAIL = [
   './', 'styles.css', 'config.js', 'simpanan.js', 'app.js',
   'vendor/xlsx.full.min.js', 'manifest.webmanifest',

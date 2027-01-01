@@ -265,3 +265,22 @@ test('Sheet melebihi 1000 baris masih boleh ditulis', () => {
   assert.ok(x.b.call({ action: 'uploadMurid', token: x.ta, rows: lagi }).ok);
   assert.strictEqual(x.b.sheets.Murid.rows.length, 1301);
 });
+
+test('F-10: 10 murid, 5 hari, 5 kali tidak hadir = 90.0%', () => {
+  const x = sedia(10);
+  for (let d = 0; d < 5; d++) {
+    assert.ok(hantar(x, x.ta, {
+      tarikh: '2026-12-' + (10 + d),
+      rekod: x.ids.map((id, i) => ({ murid_id: id, status: i === d ? 'TIDAK_HADIR' : 'HADIR' }))
+    }).ok);
+  }
+  const r = x.b.call({ action: 'getBulanan', token: x.token, bulan: '2026-12' });
+  assert.deepStrictEqual(r.keseluruhan, { hadir: 45, jumlah: 50 });
+  assert.strictEqual(r.hari, 5);
+  assert.strictEqual(r.murid.length, 10);
+  assert.strictEqual(r.murid.filter((m) => m.hadir === 4 && m.jumlah === 5).length, 5);
+  assert.strictEqual(r.kelas.reduce((n, k) => n + k.jumlah, 0), 50);
+  assert.strictEqual(x.b.call({ action: 'getBulanan', token: x.token, bulan: '2026-11' }).keseluruhan.jumlah, 0);
+  assert.strictEqual(x.b.call({ action: 'getBulanan', token: x.token, bulan: '2026-13' }).code, 'INPUT');
+  assert.strictEqual(x.b.call({ action: 'getBulanan', bulan: '2026-12' }).code, 'TOKEN');
+});

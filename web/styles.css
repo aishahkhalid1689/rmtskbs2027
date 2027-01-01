@@ -65,6 +65,11 @@ input[type="search"] { width: 100%; }
 .baris input[type="text"] { flex: 1 1 180px; min-width: 0; }
 label.baris { justify-content: space-between; min-height: 44px; }
 .tidak-aktif input { color: var(--teks-2); background: #eef0ef; }
+table { width: 100%; border-collapse: collapse; }
+th { background: var(--mint); }
+th, td { text-align: left; padding: 8px 4px; border-bottom: 1px solid #e6e1da; vertical-align: top; }
+.angka { text-align: right; }
+.kad { overflow-x: auto; }
 ul { max-height: 200px; overflow-y: auto; padding-left: 24px; }
 .murid { display: flex; align-items: center; gap: 8px; min-height: 56px; border-bottom: 1px solid #e6e1da; }
 .murid label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 56px; cursor: pointer; }
@@ -100,3 +105,33 @@ button.hadir:disabled { color: var(--teks-2); }
 .lencana { display: flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: 10px;
   background: var(--krim-kuning); color: var(--amaran); font-size: 14px; font-weight: 600; text-decoration: none; }
 .amaran p { margin-bottom: 8px; }
+
+/* S-02 dan S-04 */
+.tiga-kad { display: grid; gap: 16px; }
+.statistik { border-radius: 16px; padding: 16px 24px; display: flex; flex-direction: column; }
+.statistik strong { font-size: 40px; font-weight: 600; }
+.statistik.mint { background: var(--mint); }
+.statistik.pic { background: var(--pic); }
+.statistik.kuning { background: var(--krim-kuning); }
+.status-rehat { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+  min-height: 56px; border-bottom: 1px solid #e6e1da; color: var(--teks); text-decoration: none; }
+.status-rehat .lencana { min-height: 32px; }
+.lencana.siap { background: var(--mint); color: #2F6B4F; }
+.cetak-sahaja { display: none; }
+@media (min-width: 640px) { .tiga-kad { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 1024px) { .tiga-kad { grid-template-columns: repeat(3, 1fr); } }
+
+/* F-11 cetak */
+@media print {
+  @page { margin: 15mm; }
+  body { background: #fff; font-size: 12px; }
+  nav, .atas, .tak-cetak, .memuat, .kandungan > h1 { display: none !important; }
+  .dengan-nav { margin: 0; }
+  .kandungan { padding: 0; max-width: none; }
+  .cetak-sahaja { display: block; }
+  .kad { box-shadow: none; padding: 0; overflow: visible; }
+  .statistik { padding: 0; background: none; }
+  .statistik strong { font-size: 24px; }
+  thead { display: table-header-group; }
+  tr { break-inside: avoid; }
+}
