@@ -7,6 +7,8 @@
   var app = document.getElementById('app');
   var memuat = document.getElementById('memuat');
   var pesan = ''; // mesej status selepas simpan
+  var pilihan = {}; // id murid -> rmt, belum disimpan
+  var paparan = ''; // penapis kelas pada skrin Murid RMT
   var data = null; // hasil bootstrap, dalam ingatan sahaja (cache offline: Fasa 4)
 
   // Ikon garisan gaya Lucide
@@ -111,6 +113,8 @@
   function keluar() {
     Object.keys(KUNCI).forEach(function (k) { buang(KUNCI[k]); });
     data = null;
+    pilihan = {};
+    paparan = '';
     pergi('masuk');
   }
 
@@ -180,14 +184,14 @@
     });
   }
 
-  /* ---------- Tindakan admin ---------- */
+  /* ---------- Tindakan ---------- */
 
-  function tindakanAdmin(action, isi) {
+  function tindakan(action, isi) {
     var s = sesi();
-    if (!s || s.role !== 'admin') { pergi('admin'); return Promise.reject(new Error('Sila masuk PIN admin.')); }
+    if (!s) { pergi('masuk'); return Promise.reject(new Error('Sila masuk PIN.')); }
     return api(Object.assign({ action: action, token: s.token }, isi)).then(function (r) {
       if (r.ok) return r;
-      if (r.code === 'TOKEN') { buang(KUNCI.admin); pergi('admin'); }
+      if (r.code === 'TOKEN') { buang(KUNCI[s.role]); pergi(s.role === 'admin' ? 'admin' : 'masuk'); }
       throw new Error(r.message);
     });
   }
@@ -197,8 +201,9 @@
     butang.disabled = true;
     status.textContent = '';
     status.className = 'nota';
-    return tindakanAdmin(action, isi).then(function (r) {
+    return tindakan(action, isi).then(function (r) {
       data = r;
+      if (action === 'setRmt') pilihan = {};
       pesan = mesej;
       papar();
     }).catch(function (err) {
@@ -212,7 +217,7 @@
 
   function kelasTanpaRehat() {
     return data.kelas.filter(function (k) {
-      return !k.rehat_id && data.murid.some(function (m) { return m.kelas === k.kelas; });
+      return !k.rehat_id && data.murid.some(function (m) { return m.rmt && m.kelas === k.kelas; });
     }).map(function (k) { return k.kelas; }).sort(banding);
   }
 
@@ -227,50 +232,124 @@
 
   function skrinMurid(admin) {
     var badan = [amaranKelas()];
-    if (admin) {
-      if (kelasTanpaRehat().length) {
-        badan.push(el('p', {}, el('a', { href: '#tetapan' }, 'Tetapkan di Tetapan')));
-      }
-      badan.push(kadMuatNaik());
+    if (admin && kelasTanpaRehat().length) {
+      badan.push(el('p', {}, el('a', { href: '#tetapan' }, 'Tetapkan di Tetapan')));
     }
     if (!data.murid.length) {
       badan.push(el('div', { class: 'kad' }, admin ? 'Muat naik senarai murid.'
         : 'Belum ada murid. Minta admin muat naik senarai.'));
-      return badan;
+    } else {
+      badan.push(kadPilih());
     }
-
-    var kumpulan = el('div', {});
-    var cari = el('input', { type: 'search', placeholder: 'Cari nama atau kelas', 'aria-label': 'Cari murid' });
-
-    function lukis() {
-      var q = cari.value.trim().toUpperCase();
-      var ikutKelas = {};
-      data.kelas.forEach(function (k) { ikutKelas[k.kelas] = k.rehat_id; });
-      kumpulan.replaceChildren();
-      data.rehat.concat([{ id: '', nama: 'Belum ditetapkan' }]).forEach(function (r) {
-        var murid = data.murid.filter(function (m) {
-          return (ikutKelas[m.kelas] || '') === r.id && (m.nama + ' ' + m.kelas).indexOf(q) >= 0;
-        }).sort(function (x, y) { return banding(x.kelas, y.kelas) || banding(x.nama, y.nama); });
-        if (!murid.length) return;
-        kumpulan.append(el('section', { class: 'kad' }, [
-          el('h3', {}, r.nama + (r.masa ? ' (' + r.masa + ')' : '') + ': ' + murid.length + ' murid'),
-          jadual(['Nama', 'Kelas'], murid.map(function (m) { return [m.nama, m.kelas]; }))
-        ]));
-      });
-    }
-
-    cari.addEventListener('input', lukis);
-    lukis();
-    badan.push(el('p', {}, data.murid.length + ' murid aktif'), cari, kumpulan);
+    badan.push(kadTambah());
+    if (admin) badan.push(kadMuatNaik());
     return badan;
   }
 
-  function jadual(tajuk, baris) {
-    return el('table', {}, [
-      el('thead', {}, el('tr', {}, tajuk.map(function (t) { return el('th', {}, t); }))),
-      el('tbody', {}, baris.map(function (b) {
-        return el('tr', {}, b.map(function (x) { return el('td', {}, x); }));
-      }))
+  function senaraiKelas() {
+    return data.kelas.map(function (k) { return k.kelas; }).sort(banding);
+  }
+
+  // Pilih murid RMT daripada senarai penuh
+  function kadPilih() {
+    var adaKini = {};
+    data.murid.forEach(function (m) { adaKini[m.id] = m; });
+    // Buang pilihan yang sudah tidak relevan
+    Object.keys(pilihan).forEach(function (id) {
+      if (!adaKini[id] || adaKini[id].rmt === pilihan[id]) delete pilihan[id];
+    });
+
+    var jumlahRmt = data.murid.filter(function (m) { return m.rmt; }).length;
+    var kelas = el('select', { 'aria-label': 'Paparan' }, [
+      el('option', { value: '' }, 'Murid RMT sahaja'), el('option', { value: '*' }, 'Semua kelas')
+    ].concat(senaraiKelas().map(function (k) { return el('option', { value: k }, k); })));
+    kelas.value = paparan;
+    if (kelas.selectedIndex < 0) kelas.value = paparan = '';
+    var cari = el('input', { type: 'search', placeholder: 'Cari nama atau kelas', 'aria-label': 'Cari murid' });
+    var senarai = el('div', {});
+    var status = el('p', { role: 'status' });
+    var kira = el('span', {});
+    var simpanButang = el('button', {}, 'Simpan pilihan');
+    var batal = el('button', { class: 'sekunder' }, 'Batal');
+    var bar = el('div', { class: 'bar-simpan baris' }, [kira, simpanButang, batal]);
+
+    function kemasBar() {
+      var n = Object.keys(pilihan).length;
+      bar.hidden = !n;
+      kira.textContent = n + ' perubahan belum disimpan';
+    }
+
+    function baris(m) {
+      var kotak = el('input', { type: 'checkbox' });
+      kotak.checked = m.id in pilihan ? pilihan[m.id] : m.rmt;
+      kotak.addEventListener('change', function () {
+        if (kotak.checked === m.rmt) delete pilihan[m.id];
+        else pilihan[m.id] = kotak.checked;
+        kemasBar();
+      });
+      var buangButang = el('button', { type: 'button', class: 'sekunder kecil',
+        'aria-label': 'Buang ' + m.nama }, 'Buang');
+      buangButang.addEventListener('click', function () {
+        if (!window.confirm('Buang ' + m.nama + ' (' + m.kelas + ') daripada senarai murid sekolah?\n\n' +
+          'Untuk keluarkan daripada RMT sahaja, tekan Batal dan nyahtanda kotaknya.')) return;
+        simpanDanPapar('buangMurid', { id: m.id }, m.nama + ' telah dibuang.', status, buangButang);
+      });
+      return el('div', { class: 'murid' }, [
+        el('label', {}, [kotak, el('span', {}, [m.nama, el('small', {}, m.kelas)])]),
+        buangButang
+      ]);
+    }
+
+    function lukis() {
+      var q = cari.value.trim().toUpperCase();
+      paparan = kelas.value;
+      // Carian meliputi semua murid
+      var tapis = data.murid.filter(function (m) {
+        if (q) return (m.nama + ' ' + m.kelas).indexOf(q) >= 0;
+        if (paparan === '') return m.rmt || pilihan[m.id];
+        return paparan === '*' || m.kelas === paparan;
+      }).sort(function (x, y) { return banding(x.kelas, y.kelas) || banding(x.nama, y.nama); });
+      senarai.replaceChildren.apply(senarai, tapis.length ? tapis.map(baris)
+        : [el('p', { class: 'nota' }, q ? 'Tiada murid dijumpai.' : 'Belum ada murid RMT. Pilih kelas untuk mula memilih.')]);
+    }
+
+    kelas.addEventListener('change', function () { cari.value = ''; lukis(); });
+    cari.addEventListener('input', lukis);
+    simpanButang.addEventListener('click', function () {
+      var tambah = [], keluarkan = [];
+      Object.keys(pilihan).forEach(function (id) { (pilihan[id] ? tambah : keluarkan).push(id); });
+      simpanDanPapar('setRmt', { tambah: tambah, buang: keluarkan },
+        'Disimpan: ' + tambah.length + ' dimasukkan, ' + keluarkan.length + ' dikeluarkan daripada RMT.',
+        status, simpanButang);
+    });
+    batal.addEventListener('click', function () { pilihan = {}; kemasBar(); lukis(); });
+
+    lukis();
+    kemasBar();
+    return el('section', { class: 'kad' }, [
+      el('h2', {}, 'Pilih murid RMT'),
+      el('p', {}, jumlahRmt + ' murid RMT daripada ' + data.murid.length + ' murid'),
+      el('div', { class: 'baris' }, [kelas, cari]),
+      senarai, status, bar
+    ]);
+  }
+
+  function kadTambah() {
+    var status = el('p', { role: 'status' });
+    var nama = el('input', { type: 'text', maxlength: '100', required: '', placeholder: 'Nama murid', 'aria-label': 'Nama murid' });
+    var kelas = el('input', { type: 'text', maxlength: '100', required: '', placeholder: 'Kelas', 'aria-label': 'Kelas', list: 'senarai-kelas' });
+    var rmt = el('input', { type: 'checkbox' });
+    rmt.checked = true;
+    var butang = el('button', { type: 'submit' }, 'Tambah murid');
+    return el('section', { class: 'kad' }, [
+      el('h2', {}, 'Tambah murid'),
+      el('form', { class: 'baris', onsubmit: function (e) {
+        e.preventDefault();
+        simpanDanPapar('tambahMurid', { nama: nama.value, kelas: kelas.value, rmt: rmt.checked },
+          'Murid ditambah.', status, butang);
+      } }, [nama, kelas, el('label', { class: 'pilih-rmt' }, [rmt, ' Murid RMT']), butang]),
+      el('datalist', { id: 'senarai-kelas' }, senaraiKelas().map(function (k) { return el('option', { value: k }); })),
+      status
     ]);
   }
 
@@ -329,7 +408,7 @@
           bacaan = bacaBaris(window.XLSX.utils.sheet_to_json(
             buku.Sheets[buku.SheetNames[0]], { header: 1, raw: false, blankrows: true }));
           if (!bacaan.rows.length) throw new Error('Fail tiada murid.');
-          return tindakanAdmin('uploadMurid', { rows: bacaan.rows, pratonton: true });
+          return tindakan('uploadMurid', { rows: bacaan.rows, pratonton: true });
         })
         .then(function (r) { pratonton(bacaan, r.ringkasan); })
         .catch(gagal);
@@ -360,7 +439,7 @@
     }
 
     return el('section', { class: 'kad' }, [
-      el('h2', {}, 'Muat naik senarai'),
+      el('h2', {}, 'Muat naik semua murid sekolah'),
       el('p', { class: 'nota' }, 'Fail Excel dengan lajur NAMA dan KELAS (helaian pertama). Senarai penuh: murid yang tiada dalam fail dinyahaktifkan.'),
       fail, status, hasil
     ]);
@@ -439,7 +518,7 @@
       if (pin.value !== ulang.value) { status.textContent = 'PIN tidak sepadan.'; return; }
       if (!window.confirm('Semua telefon perlu masuk PIN semula. Teruskan?')) return;
       butang.disabled = true;
-      tindakanAdmin('changePin', { role: role.value, pin: pin.value }).then(function () {
+      tindakan('changePin', { role: role.value, pin: pin.value }).then(function () {
         buang(KUNCI.guru);
         buang(KUNCI.admin);
         data = null;
@@ -522,7 +601,7 @@
       else if (nama === 'tetapan') anak = skrinTetapan();
       else anak = [el('div', { class: 'kad' }, [
         el('p', {}, 'Skrin ini akan dibina pada ' + info.fasa + '.'),
-        el('p', { class: 'nota' }, 'Data diterima: ' + data.murid.length + ' murid, ' +
+        el('p', { class: 'nota' }, 'Data diterima: ' + data.murid.filter(function (m) { return m.rmt; }).length + ' murid RMT, ' +
           data.rehat.length + ' waktu rehat, ' + data.guru.length + ' guru.')
       ])];
       isi.replaceChildren.apply(isi, anak.filter(Boolean));

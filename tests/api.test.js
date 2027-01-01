@@ -113,7 +113,7 @@ test('F-03: input tidak sah ditolak dan formula dineutralkan', () => {
   const token = admin(b);
   const naik = (rows) => b.call({ action: 'uploadMurid', token, rows });
   assert.strictEqual(naik([]).code, 'INPUT');
-  assert.strictEqual(naik(murid(501)).code, 'INPUT');
+  assert.strictEqual(naik(murid(2001)).code, 'INPUT');
   assert.strictEqual(naik([{ nama: 'Ali', kelas: '' }]).code, 'INPUT');
   assert.strictEqual(naik([{ nama: 'Ali', kelas: '1A' }, { nama: ' ali ', kelas: '1a' }]).code, 'INPUT');
   assert.strictEqual(naik([{ nama: '=HYPERLINK("x")', kelas: '1A' }]).murid[0].nama, 'HYPERLINK("X")');
@@ -150,4 +150,31 @@ test('F-02: tukar PIN membatalkan token lama; PIN guru dan admin mesti berbeza',
   assert.ok(b.call({ action: 'changePin', token, role: 'guru', pin: baharu }).ok);
   assert.strictEqual(b.call({ action: 'bootstrap', token }).code, 'TOKEN');
   assert.ok(b.call({ action: 'login', role: 'guru', pin: baharu }).ok);
+});
+
+test('F-13: 800 murid, guru pilih, tambah dan buang; muat naik semula kekalkan pilihan RMT', () => {
+  const b = ready();
+  const ta = admin(b);
+  const naik = b.call({ action: 'uploadMurid', token: ta, rows: murid(800) });
+  assert.strictEqual(naik.murid.length, 800);
+  assert.ok(naik.murid.every((m) => m.rmt === false));
+
+  const token = b.call({ action: 'login', role: 'guru', pin: b.pins().guru }).token;
+  const [m1, m2] = naik.murid;
+  let r = b.call({ action: 'setRmt', token, tambah: [m1.id, m2.id] });
+  assert.strictEqual(r.murid.filter((m) => m.rmt).length, 2);
+  r = b.call({ action: 'setRmt', token, buang: [m2.id] });
+  assert.strictEqual(r.murid.filter((m) => m.rmt).length, 1);
+  assert.strictEqual(b.call({ action: 'setRmt', token, tambah: ['tiada'] }).code, 'INPUT');
+  assert.strictEqual(b.call({ action: 'uploadMurid', token: ta, rows: murid(800) })
+    .murid.filter((m) => m.rmt).length, 1);
+
+  r = b.call({ action: 'tambahMurid', token, nama: 'Baharu', kelas: '6 Cerdik', rmt: true });
+  const baru = r.murid.find((m) => m.nama === 'BAHARU');
+  assert.ok(baru.rmt && r.kelas.some((k) => k.kelas === '6 CERDIK'));
+  assert.strictEqual(b.call({ action: 'tambahMurid', token, nama: 'baharu', kelas: '6 cerdik' }).code, 'INPUT');
+  r = b.call({ action: 'buangMurid', token, id: baru.id });
+  assert.ok(!r.murid.some((m) => m.id === baru.id));
+  r = b.call({ action: 'tambahMurid', token, nama: 'Baharu', kelas: '6 Cerdik' });
+  assert.strictEqual(r.murid.find((m) => m.nama === 'BAHARU').id, baru.id);
 });

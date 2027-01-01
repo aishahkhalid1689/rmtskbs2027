@@ -9,7 +9,7 @@ var TEMPOH_KUNCI_SAAT = 15 * 60;
 var LUPUT_SAAT = { guru: 365 * 24 * 60 * 60, admin: 2 * 60 * 60 };
 
 var TAB = {
-  Murid: ['id', 'nama', 'kelas', 'aktif', 'dikemaskini'],
+  Murid: ['id', 'nama', 'kelas', 'aktif', 'dikemaskini', 'rmt'],
   Rehat: ['id', 'nama', 'masa', 'susunan', 'aktif'],
   Kelas: ['kelas', 'rehat_id'],
   Guru: ['id', 'nama', 'aktif'],
@@ -34,9 +34,7 @@ function setupSystem() {
   Object.keys(TAB).forEach(function (nama) {
     var sheet = ss.getSheetByName(nama) || ss.insertSheet(nama);
     var header = TAB[nama];
-    if (sheet.getLastRow() === 0) {
-      sheet.getRange(1, 1, 1, header.length).setValues([header]).setFontWeight('bold');
-    }
+    sheet.getRange(1, 1, 1, header.length).setValues([header]).setFontWeight('bold');
     sheet.setFrozenRows(1);
     (LAJUR_TEKS[nama] || []).forEach(function (lajur) {
       sheet.getRange(1, header.indexOf(lajur) + 1, sheet.getMaxRows(), 1).setNumberFormat('@');
@@ -115,6 +113,9 @@ function doPost(e) {
     if (!sesi) return json_(ralat_('TOKEN', 'Sila masukkan PIN semula.'));
 
     if (req.action === 'bootstrap') return json_(bootstrap_(sesi));
+    if (TINDAKAN_MURID.hasOwnProperty(req.action)) {
+      return json_(denganKunci_(function () { return TINDAKAN_MURID[req.action](req, sesi); }));
+    }
     if (TINDAKAN_ADMIN.hasOwnProperty(req.action)) {
       if (sesi.role !== 'admin') return json_(ralat_('DILARANG', 'Untuk admin sahaja.'));
       return json_(denganKunci_(function () { return TINDAKAN_ADMIN[req.action](req, sesi); }));
@@ -207,7 +208,9 @@ function bootstrap_(sesi) {
     guru: pilih(semuaGuru.filter(aktif), ['id', 'nama']),
     rehat: pilih(semuaRehat.filter(aktif), ['id', 'nama', 'masa']),
     kelas: pilih(baca_('Kelas'), ['kelas', 'rehat_id']),
-    murid: pilih(baca_('Murid').filter(aktif), ['id', 'nama', 'kelas'])
+    murid: baca_('Murid').filter(aktif).map(function (m) {
+      return { id: String(m.id), nama: String(m.nama), kelas: String(m.kelas), rmt: benar_(m.rmt) };
+    })
   };
   if (sesi.role === 'admin') {
     var denganStatus = function (senarai, medan) {
@@ -220,6 +223,15 @@ function bootstrap_(sesi) {
 }
 
 /* ---------- Fasa 2: tindakan admin ---------- */
+
+// Guru dan admin
+var TINDAKAN_MURID = {
+  setRmt: setRmt_,
+  tambahMurid: tambahMurid_,
+  buangMurid: buangMurid_
+};
+
+var HAD_BARIS = 2000;
 
 var TINDAKAN_ADMIN = {
   uploadMurid: uploadMurid_,
@@ -246,7 +258,7 @@ function denganKunci_(fn) {
 function uploadMurid_(req, sesi) {
   var rows = req.rows;
   if (!Array.isArray(rows) || !rows.length) return ralat_('INPUT', 'Fail tiada murid.');
-  if (rows.length > 500) return ralat_('INPUT', 'Maksimum 500 baris.');
+  if (rows.length > HAD_BARIS) return ralat_('INPUT', 'Maksimum ' + HAD_BARIS + ' baris.');
 
   var dalamFail = {};
   var senarai = [];
@@ -272,7 +284,7 @@ function uploadMurid_(req, sesi) {
   senarai.forEach(function (r) {
     var m = sedia[r.kunci];
     if (!m) {
-      murid.push({ id: Utilities.getUuid(), nama: r.nama, kelas: r.kelas, aktif: true, dikemaskini: kini });
+      murid.push({ id: Utilities.getUuid(), nama: r.nama, kelas: r.kelas, aktif: true, dikemaskini: kini, rmt: false });
       baharu.push({ nama: r.nama, kelas: r.kelas });
       return;
     }
@@ -284,6 +296,7 @@ function uploadMurid_(req, sesi) {
     if (!dalamFail[k] && aktif_(m)) {
       dinyahaktifkan.push({ nama: String(m.nama), kelas: String(m.kelas) });
       m.aktif = false;
+      m.rmt = false;
       m.dikemaskini = kini;
     }
   });
@@ -306,6 +319,68 @@ function uploadMurid_(req, sesi) {
   var hasil = bootstrap_(sesi);
   hasil.ringkasan = ringkasan;
   return hasil;
+}
+
+/** Masukkan (rmt: true) atau keluarkan murid daripada RMT. */
+function setRmt_(req, sesi) {
+  var murid = baca_('Murid');
+  var ikutId = {};
+  murid.forEach(function (m) { if (aktif_(m)) ikutId[String(m.id)] = m; });
+  var tambah = Array.isArray(req.tambah) ? req.tambah : [];
+  var buang = Array.isArray(req.buang) ? req.buang : [];
+  var semua = tambah.concat(buang);
+  for (var i = 0; i < semua.length; i++) {
+    if (!ikutId.hasOwnProperty(String(semua[i]))) {
+      return ralat_('INPUT', 'Murid tidak wujud. Muat semula halaman.');
+    }
+  }
+  var kini = new Date();
+  var tanda = function (rmt) {
+    return function (id) { ikutId[String(id)].rmt = rmt; ikutId[String(id)].dikemaskini = kini; };
+  };
+  tambah.forEach(tanda(true));
+  buang.forEach(tanda(false));
+  tulis_('Murid', murid);
+  return bootstrap_(sesi);
+}
+
+function tambahMurid_(req, sesi) {
+  var nama = bersih_(req.nama);
+  var kelas = bersih_(req.kelas);
+  if (!nama || !kelas) return ralat_('INPUT', 'Nama dan kelas wajib diisi.');
+
+  var murid = baca_('Murid');
+  var rekod = null;
+  murid.forEach(function (m) { if (bersih_(m.nama) === nama && bersih_(m.kelas) === kelas) rekod = m; });
+  if (rekod && aktif_(rekod)) return ralat_('INPUT', 'Murid ini sudah ada dalam senarai.');
+  if (!rekod) {
+    rekod = { id: Utilities.getUuid(), nama: nama, kelas: kelas };
+    murid.push(rekod);
+  }
+  rekod.aktif = true;
+  rekod.rmt = req.rmt === true;
+  rekod.dikemaskini = new Date();
+
+  var kelasList = baca_('Kelas');
+  if (!kelasList.some(function (k) { return bersih_(k.kelas) === kelas; })) {
+    kelasList.push({ kelas: kelas, rehat_id: '' });
+    tulis_('Kelas', kelasList);
+  }
+  tulis_('Murid', murid);
+  return bootstrap_(sesi);
+}
+
+/** Murid dinyahaktifkan, tidak dipadam, supaya rekod lama kekal. */
+function buangMurid_(req, sesi) {
+  var murid = baca_('Murid');
+  var rekod = null;
+  murid.forEach(function (m) { if (String(m.id) === String(req.id)) rekod = m; });
+  if (!rekod) return ralat_('INPUT', 'Murid tidak wujud.');
+  rekod.aktif = false;
+  rekod.rmt = false;
+  rekod.dikemaskini = new Date();
+  tulis_('Murid', murid);
+  return bootstrap_(sesi);
 }
 
 function saveRehat_(req, sesi) {
@@ -402,7 +477,11 @@ function changePin_(req) {
 }
 
 function aktif_(r) {
-  return r.aktif === true || String(r.aktif).toUpperCase() === 'TRUE';
+  return benar_(r.aktif);
+}
+
+function benar_(v) {
+  return v === true || String(v).toUpperCase() === 'TRUE';
 }
 
 // Buang ruang berlebihan dan aksara formula di awal teks (TRD 6)
@@ -434,6 +513,7 @@ function tulis_(nama, senarai) {
       sheet.getRange(2, i + 1, nilai.length, 1).setNumberFormat('@');
     }
   });
+  sheet.getRange(1, 1, 1, header.length).setValues([header]);
   sheet.getRange(2, 1, nilai.length, header.length).setValues(nilai);
 }
 

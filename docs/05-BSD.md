@@ -25,8 +25,9 @@ Tarikh disimpan sebagai teks `yyyy-MM-dd`, masa dalam zon Asia/Kuala_Lumpur.
 | kelas | teks | ya | Rujuk Kelas.kelas |
 | aktif | boolean | ya | Default TRUE |
 | dikemaskini | datetime | ya | Auto |
+| rmt | boolean | ya | TRUE = murid RMT. Default FALSE |
 
-Peraturan: gabungan nama + kelas unik. Murid bertukar kelas dianggap rekod baharu melainkan admin mengeditnya.
+Tab `Murid` menyimpan semua murid sekolah (anggaran 800). Peraturan: gabungan nama + kelas unik. Murid bertukar kelas dianggap rekod baharu melainkan admin mengeditnya.
 
 ### `Rehat` (F-04)
 | Field | Jenis | Wajib | Penerangan |
@@ -84,7 +85,7 @@ Unik: sesi_id + murid_id. Satu murid tidak boleh direkod dua kali pada tarikh ya
 PIN admin dan semakan role menyokong F-02. F-12 hanyalah pautan dan tidak menyimpan data.
 | Data | R-01 Guru | R-02 Admin | Tanpa token |
 |------|-----------|------------|-------------|
-| Murid | R | CRU (nyahaktif, tiada padam) | - |
+| Murid | CRU (pilih RMT, tambah, nyahaktif) | CRU (nyahaktif, tiada padam) | - |
 | Rehat, Kelas | R | CRU | - |
 | Guru | R | CRU | - |
 | Sesi, Kehadiran | CR, U (≤ 3 hari) | CRU (semua tarikh) | - |
@@ -97,7 +98,8 @@ PIN admin dan semakan role menyokong F-02. F-12 hanyalah pautan dan tidak menyim
 | `bootstrap` | R-01, R-02 | Token sah; pulangkan guru, rehat, kelas, murid aktif |
 | `submitSesi` | R-01, R-02 | Tarikh bukan masa depan; guru: ≤ 3 hari; guru_id aktif; murid_id wujud; status sah; request_id; versi (jika konflik, tolak dan pulangkan rekod sedia ada) |
 | `getHarian`, `getBulanan` | R-01, R-02 | Format tarikh atau bulan |
-| `uploadMurid` | R-02 | Maksimum 500 baris; nama dan kelas wajib; tiada pendua |
+| `uploadMurid` | R-02 | Maksimum 2000 baris; nama dan kelas wajib; tiada pendua |
+| `setRmt`, `tambahMurid`, `buangMurid` | R-01, R-02 | Murid wujud; nama dan kelas wajib; tiada pendua |
 | `saveRehat`, `saveKelas`, `saveGuru` | R-02 | Rujukan wujud |
 | `changePin` | R-02 | PIN 6 digit; PIN guru dan admin mesti berbeza; naikkan versi |
 
@@ -109,7 +111,7 @@ Tiada. Fail Excel dibaca dalam browser dan tidak disimpan.
 ## 6. Setup Function
 `setupSystem()` dijalankan sekali daripada editor Apps Script.
 - Cipta tab dan header:
-  - `Murid`: id, nama, kelas, aktif, dikemaskini
+  - `Murid`: id, nama, kelas, aktif, dikemaskini, rmt
   - `Rehat`: id, nama, masa, susunan, aktif
   - `Kelas`: kelas, rehat_id
   - `Guru`: id, nama, aktif

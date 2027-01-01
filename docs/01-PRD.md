@@ -35,6 +35,8 @@ Senarai murid RMT, tandaan kehadiran dan pengiraan peratus perlu diuruskan di sa
 | F-11 | Cetak / PDF | Cetak laporan bulanan melalui browser | R-01, R-02 | Tambahan | Salinan untuk fail |
 | F-12 | Pautan Portal HEM | Kad RMT dalam portal membuka e-RMT | R-01, R-02 | Wajib | Guru masuk melalui portal |
 
+| F-13 | Pilih, tambah dan buang murid | Daripada senarai semua murid sekolah, tandakan murid RMT; tambah atau buang murid | R-01, R-02 | Wajib | Senarai RMT diurus dalam sistem |
+
 ## 6. Di Luar Skop
 - Menu makanan dan rekod agihan makanan (ada dalam gambar contoh, tetapi keputusan ialah kehadiran sahaja).
 - Catatan mutu makanan, sebab tidak hadir, notifikasi kepada ibu bapa.
@@ -71,3 +73,4 @@ Senarai murid RMT, tandaan kehadiran dan pengiraan peratus perlu diuruskan di sa
 | Tarikh | Perubahan |
 |--------|-----------|
 | 01/01/2027 | Versi 1.0 |
+| 01/01/2027 | F-03 memuat naik semua murid sekolah; F-13 ditambah |

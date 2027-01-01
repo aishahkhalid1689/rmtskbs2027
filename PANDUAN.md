@@ -52,13 +52,16 @@ Kemas kini dahulu:
 
 Kemudian, sebagai admin:
 1. **Tetapan**: isi masa waktu rehat dan tambah nama guru.
-2. **Murid RMT**: pilih fail Excel (lajur `NAMA` atau `NAMA MURID`, dan `KELAS`), semak pratonton, tekan **Sahkan**.
-3. **Tetapan > Kelas**: pilih waktu rehat bagi setiap kelas, tekan **Simpan kelas**.
+2. **Murid RMT**: muat naik fail Excel **semua murid sekolah** (lajur `NAMA` atau `NAMA MURID`, dan `KELAS`), semak pratonton, tekan **Sahkan**.
+3. **Pilih murid RMT**: pilih kelas, tandakan murid, tekan **Simpan pilihan**. Guru juga boleh buat langkah ini.
+4. **Tetapan > Kelas**: pilih waktu rehat bagi setiap kelas, tekan **Simpan kelas**.
 
 | Ujian | Lulus bila |
 |-------|-----------|
 | Muat naik senarai | Jumlah murid sama dengan fail |
 | Muat naik fail sama sekali lagi | "0 baharu", tiada nama berganda |
-| Kelas belum ada waktu rehat | Amaran keluar |
+| Kelas belum ada waktu rehat | Amaran keluar (bagi kelas yang ada murid RMT) |
+| Tandakan murid, simpan | Jumlah murid RMT betul |
+| Tambah murid, kemudian Buang | Muncul, kemudian hilang |
 | Tambah nama guru | Muncul di skrin pilih nama |
 | Tukar PIN | Semua telefon diminta PIN baharu |
