@@ -122,8 +122,8 @@
 
   function skrinPin(role) {
     var mesej = el('p', { class: 'ralat', role: 'alert' });
-    var input = el('input', { type: 'password', inputmode: 'numeric', pattern: '[0-9]*',
-      maxlength: '6', autocomplete: 'off', 'aria-label': 'PIN 6 digit', required: '' });
+    var input = el('input', { type: 'password', maxlength: '32', autocomplete: 'off',
+      autocapitalize: 'none', spellcheck: 'false', 'aria-label': 'PIN', required: '' });
     var butang = el('button', { type: 'submit' }, 'Masuk');
 
     function hantar(e) {
@@ -505,10 +505,11 @@
     var role = el('select', { 'aria-label': 'Jenis PIN' }, [
       el('option', { value: 'guru' }, 'PIN guru'), el('option', { value: 'admin' }, 'PIN admin')]);
     var medan = function (label) {
-      return el('input', { type: 'password', inputmode: 'numeric', pattern: '[0-9]{6}', maxlength: '6',
-        autocomplete: 'off', required: '', 'aria-label': label, placeholder: label });
+      return el('input', { type: 'password', pattern: '[A-Za-z0-9]{6,32}', minlength: '6', maxlength: '32',
+        title: '6 hingga 32 huruf atau angka', autocomplete: 'new-password', autocapitalize: 'none',
+        spellcheck: 'false', required: '', 'aria-label': label, placeholder: label });
     };
-    var pin = medan('PIN baharu 6 digit');
+    var pin = medan('PIN baharu');
     var ulang = medan('Ulang PIN baharu');
     var butang = el('button', { type: 'submit' }, 'Tukar PIN');
 
@@ -528,6 +529,7 @@
     }
 
     return el('section', { class: 'kad' }, [el('h2', {}, 'Tukar PIN'),
+      el('p', { class: 'nota' }, '6 hingga 32 huruf atau angka, tanpa ruang atau simbol. Huruf besar dan kecil dibezakan.'),
       el('form', { class: 'baris', onsubmit: hantar }, [role, pin, ulang, butang]), status]);
   }
 

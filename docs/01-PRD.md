@@ -74,3 +74,4 @@ Senarai murid RMT, tandaan kehadiran dan pengiraan peratus perlu diuruskan di sa
 |--------|-----------|
 | 01/01/2027 | Versi 1.0 |
 | 01/01/2027 | F-03 memuat naik semua murid sekolah; F-13 ditambah |
+| 01/01/2027 | PIN boleh 6–32 huruf atau angka |

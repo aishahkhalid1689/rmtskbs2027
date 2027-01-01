@@ -178,3 +178,16 @@ test('F-13: 800 murid, guru pilih, tambah dan buang; muat naik semula kekalkan p
   r = b.call({ action: 'tambahMurid', token, nama: 'Baharu', kelas: '6 Cerdik' });
   assert.strictEqual(r.murid.find((m) => m.nama === 'BAHARU').id, baru.id);
 });
+
+test('PIN 6-32 huruf dan angka boleh ditetapkan untuk guru dan admin', () => {
+  const b = ready();
+  let token = admin(b);
+  for (const pin of ['abc12', 'abc 123', 'abc-1234', 'a'.repeat(33)]) {
+    assert.strictEqual(b.call({ action: 'changePin', token, role: 'guru', pin }).code, 'INPUT', pin);
+  }
+  assert.ok(b.call({ action: 'changePin', token, role: 'admin', pin: 'AdminRMT2027' }).ok);
+  token = b.call({ action: 'login', role: 'admin', pin: 'AdminRMT2027' }).token;
+  assert.ok(b.call({ action: 'changePin', token, role: 'guru', pin: 'Kantin2027' }).ok);
+  assert.ok(b.call({ action: 'login', role: 'guru', pin: 'Kantin2027' }).ok);
+  assert.strictEqual(b.call({ action: 'login', role: 'guru', pin: 'kantin2027' }).code, 'PIN');
+});

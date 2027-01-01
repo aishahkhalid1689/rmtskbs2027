@@ -26,7 +26,7 @@ button:disabled { background: #d5d8d7; border-color: #d5d8d7; color: var(--teks-
   box-shadow: 0 2px 12px rgba(38, 51, 47, .08); }
 .masuk .kad { width: 100%; max-width: 380px; text-align: center; }
 .masuk input { width: 100%; min-height: 56px; margin-bottom: 8px; text-align: center;
-  font-size: 28px; letter-spacing: 12px; border: 2px solid #cfd6d4; border-radius: 10px; }
+  font-size: 24px; letter-spacing: 4px; border: 2px solid #cfd6d4; border-radius: 10px; }
 .masuk button { width: 100%; margin-top: 8px; }
 .senarai-nama { display: grid; gap: 0; max-height: 50vh; overflow-y: auto; }
 .logo { width: 72px; height: 72px; color: var(--teal); }

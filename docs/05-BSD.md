@@ -101,7 +101,7 @@ PIN admin dan semakan role menyokong F-02. F-12 hanyalah pautan dan tidak menyim
 | `uploadMurid` | R-02 | Maksimum 2000 baris; nama dan kelas wajib; tiada pendua |
 | `setRmt`, `tambahMurid`, `buangMurid` | R-01, R-02 | Murid wujud; nama dan kelas wajib; tiada pendua |
 | `saveRehat`, `saveKelas`, `saveGuru` | R-02 | Rujukan wujud |
-| `changePin` | R-02 | PIN 6 digit; PIN guru dan admin mesti berbeza; naikkan versi |
+| `changePin` | R-02 | PIN 6–32 huruf atau angka (huruf besar/kecil dibezakan); PIN guru dan admin mesti berbeza; naikkan versi |
 
 Semua tulisan menggunakan `LockService`.
 

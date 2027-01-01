@@ -4,6 +4,7 @@
  */
 
 var ZON = 'Asia/Kuala_Lumpur';
+var PIN_SAH = /^[A-Za-z0-9]{6,32}$/; // huruf besar dan kecil dibezakan
 var HAD_CUBAAN = 10;
 var TEMPOH_KUNCI_SAAT = 15 * 60;
 var LUPUT_SAAT = { guru: 365 * 24 * 60 * 60, admin: 2 * 60 * 60 };
@@ -145,7 +146,7 @@ function login_(req) {
     var hash = props.getProperty(role === 'admin' ? 'HASH_ADMIN' : 'HASH_GURU');
     if (!hash) return ralat_('SETUP', 'Sistem belum disediakan. Jalankan setupSystem.');
 
-    if (!/^\d{6}$/.test(pin) || hashPin_(props.getProperty('SALT'), pin) !== hash) {
+    if (!PIN_SAH.test(pin) || hashPin_(props.getProperty('SALT'), pin) !== hash) {
       var n = Number(cache.get(kiraan) || 0) + 1;
       if (n >= HAD_CUBAAN) {
         cache.put(kunci, '1', TEMPOH_KUNCI_SAAT);
@@ -463,7 +464,7 @@ function saveKelas_(req, sesi) {
 function changePin_(req) {
   var role = req.role === 'admin' ? 'admin' : 'guru';
   var pin = String(req.pin || '');
-  if (!/^\d{6}$/.test(pin)) return ralat_('INPUT', 'PIN mesti 6 digit.');
+  if (!PIN_SAH.test(pin)) return ralat_('INPUT', 'PIN mesti 6 hingga 32 huruf atau angka.');
 
   var props = PropertiesService.getScriptProperties();
   var hash = hashPin_(props.getProperty('SALT'), pin);

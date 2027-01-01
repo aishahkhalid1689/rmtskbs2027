@@ -40,7 +40,7 @@ Skala 4/8/16/24/32px. Sudut kad 16px, butang 10px. Lebar maksimum kandungan 1200
 - Panel status: satu baris setiap waktu rehat dengan lencana "38/40 hadir" atau "Belum direkod".
 - Baris murid (S-03): tinggi 56px, seluruh baris boleh ditekan; Tidak hadir berlatar pic dengan teks merah.
 - Bar bawah S-03: kiraan hadir/tidak hadir dan butang "Hantar", sentiasa kelihatan.
-- Input PIN: papan kekunci nombor, teks tersembunyi.
+- Input PIN: huruf dan angka, teks tersembunyi.
 - Jadual: header mint, carian, tatal menegak.
 - Modal pengesahan dan toast status.
 
