@@ -424,7 +424,7 @@
   function jadual(tajuk, baris) {
     var sel = function (jenis, nilai) {
       return el('tr', {}, nilai.map(function (x, i) {
-        return el(jenis, i && tajuk[i] !== 'Kelas' ? { class: 'angka' } : {}, String(x));
+        return el(jenis, /^(Hadir|Tidak hadir|Peratus)$/.test(tajuk[i]) ? { class: 'angka' } : {}, String(x));
       }));
     };
     return el('table', {}, [
@@ -799,7 +799,37 @@
     }
     badan.push(kadTambah());
     if (admin) badan.push(kadMuatNaik());
-    return badan;
+
+    if (!data.murid.some(function (m) { return m.rmt; })) return badan;
+    // Semasa cetak, hanya senarai RMT yang keluar
+    badan = badan.filter(Boolean);
+    badan.forEach(function (x) { x.classList.add('tak-cetak'); });
+    var cetak = el('button', { class: 'sekunder tak-cetak', onclick: function () {
+      if (Object.keys(pilihan).length && !window.confirm(
+        'Ada pilihan belum disimpan. Senarai dicetak tanpa perubahan itu. Teruskan?')) return;
+      window.print();
+    } }, 'Cetak senarai RMT / PDF');
+    return [el('p', { class: 'tak-cetak' }, cetak), senaraiCetak()].concat(badan);
+  }
+
+  // Senarai murid RMT yang sudah disimpan, disusun ikut waktu rehat, kelas dan nama
+  function senaraiCetak() {
+    var rehatKelas = {};
+    data.kelas.forEach(function (k) { rehatKelas[k.kelas] = k.rehat_id; });
+    var rmt = data.murid.filter(function (m) { return m.rmt; })
+      .sort(function (x, y) { return banding(x.kelas, y.kelas) || banding(x.nama, y.nama); });
+    var bahagian = data.rehat.concat([{ id: '', nama: 'Belum ditetapkan' }]).map(function (r) {
+      var murid = rmt.filter(function (m) { return (rehatKelas[m.kelas] || '') === r.id; });
+      if (!murid.length) return null;
+      return el('section', {}, [
+        el('h3', {}, r.nama + (r.masa ? ' (' + r.masa + ')' : '') + ': ' + murid.length + ' murid'),
+        jadual(['Bil', 'Nama', 'Kelas'], murid.map(function (m, i) { return [i + 1, m.nama, m.kelas]; }))
+      ]);
+    });
+    return el('div', { class: 'cetak-sahaja' }, [
+      el('h2', {}, 'SK Batu Sembilan: Senarai Murid Rancangan Makanan Tambahan (RMT)'),
+      el('p', {}, 'Jumlah: ' + rmt.length + ' murid. Tarikh cetak: ' + namaTempoh('harian', hariIni()))
+    ].concat(bahagian.filter(Boolean)));
   }
 
   function senaraiKelas() {

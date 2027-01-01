@@ -114,3 +114,7 @@ Kemas kini `Code.gs` dan deploy **New version**. Laman di Cloudflare dikemas kin
 | Laporan harian | Jumlah hadir dan tidak hadir betul bagi setiap waktu rehat |
 | Laporan bulanan | Peratus sama dengan kiraan manual (hadir / semua rekod x 100) |
 | Cetak / PDF | Menu dan butang tidak ikut dicetak |
+
+## Cetak senarai murid RMT
+
+Buka **Murid RMT** dan tekan **Cetak senarai RMT / PDF**. Hanya pilihan yang sudah disimpan dicetak. `Code.gs` tidak berubah.
