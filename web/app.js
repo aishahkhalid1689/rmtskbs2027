@@ -1,4 +1,4 @@
-/* e-RMT: Fasa 1-3 (S-01, S-03, S-05, S-06, S-07 dan navigasi). Rujuk docs/03-AFD.md dan 04-DBD.md. */
+/* e-RMT: Fasa 1-4 (S-01, S-03, S-05, S-06, S-07 dan navigasi). Rujuk docs/03-AFD.md dan 04-DBD.md. */
 (function () {
   'use strict';
 
@@ -6,13 +6,14 @@
   var KUNCI = { guru: 'ermt_token_guru', admin: 'ermt_token_admin', nama: 'ermt_guru' };
   var app = document.getElementById('app');
   var memuat = document.getElementById('memuat');
+  var Simpanan = window.Simpanan;
   var pesan = ''; // mesej status selepas simpan
   var pilihan = {}; // id murid -> rmt, belum disimpan
   var paparan = ''; // penapis kelas pada skrin Murid RMT
   var pilihTarikh = ''; // S-03
   var pilihRehat = '';
   var draf = {}; // tarikh_rehat -> {murid_id: status}, belum dihantar
-  var data = null; // hasil bootstrap, dalam ingatan sahaja (cache offline: Fasa 4)
+  var data = null; // hasil bootstrap; salinan offline dalam Simpanan
 
   // Ikon garisan gaya Lucide
   var IKON = {
@@ -79,32 +80,54 @@
   }
 
   // Content-Type text/plain supaya tiada preflight CORS (TRD 6)
-  function api(badan) {
+  function api(badan, senyap) {
     if (!API_URL) return Promise.reject(new Error('URL API belum diisi dalam config.js.'));
-    memuat.hidden = false;
+    if (!senyap) memuat.hidden = false;
+    var henti = new AbortController();
+    var baca = badan.action === 'bootstrap' || badan.action === 'getHarian';
+    var masa = setTimeout(function () { henti.abort(); }, baca ? 12000 : 45000);
     return fetch(API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(badan)
+      body: JSON.stringify(badan),
+      signal: henti.signal
     })
       .then(function (r) { return r.json(); })
       .catch(function () {
-        throw new Error('Tidak dapat hubungi server. Perlu internet.');
+        var err = new Error('Tidak dapat hubungi server. Perlu internet.');
+        err.offline = true;
+        throw err;
       })
-      .finally(function () { memuat.hidden = true; });
+      .finally(function () { clearTimeout(masa); if (!senyap) memuat.hidden = true; });
+  }
+
+  // Salinan untuk offline: hanya murid RMT disimpan pada telefon
+  function simpanData(r) {
+    data = r;
+    Simpanan.simpan('data', {
+      guru: r.guru, rehat: r.rehat, kelas: r.kelas, masa: r.masa,
+      murid: r.murid.filter(function (m) { return m.rmt; })
+    }).catch(function () {});
   }
 
   function muatData() {
     var s = sesi();
     if (!s) return Promise.resolve(false);
     return api({ action: 'bootstrap', token: s.token }).then(function (r) {
-      if (r.ok) { data = r; return true; }
+      if (r.ok) { simpanData(r); return true; }
       if (r.code === 'TOKEN') {
         buang(KUNCI[s.role]);
         pergi(s.role === 'admin' ? 'admin' : 'masuk');
         return false;
       }
       throw new Error(r.message);
+    }).catch(function (err) {
+      if (!err.offline) throw err;
+      return Simpanan.ambil('data').then(function (c) {
+        if (!c) throw err;
+        data = Object.assign({ role: s.role, offline: true }, c);
+        return true;
+      });
     });
   }
 
@@ -114,13 +137,101 @@
   }
 
   function keluar() {
-    Object.keys(KUNCI).forEach(function (k) { buang(KUNCI[k]); });
-    data = null;
-    pilihan = {};
-    paparan = '';
-    pilihTarikh = pilihRehat = '';
-    draf = {};
-    pergi('masuk');
+    Simpanan.kunci('q:').catch(function () { return []; }).then(function (antrian) {
+      if (antrian.length && !window.confirm('Ada ' + antrian.length +
+        ' rekod belum dihantar. Keluar akan memadamnya. Teruskan?')) return;
+      Object.keys(KUNCI).forEach(function (k) { buang(KUNCI[k]); });
+      data = null;
+      pilihan = {};
+      paparan = '';
+      pilihTarikh = pilihRehat = '';
+      draf = {};
+      return Simpanan.kosongkan().catch(function () {}).then(function () { pergi('masuk'); });
+    });
+  }
+
+  /* ---------- Barisan rekod (F-08) ---------- */
+
+  var giliranHantar = Promise.resolve();
+
+  // Hantar satu demi satu supaya rekod yang sama tidak dihantar serentak
+  function kirim(kunci) {
+    var hasil = giliranHantar.then(function () { return kirimSatu(kunci); });
+    giliranHantar = hasil.catch(function () {});
+    return hasil;
+  }
+
+  function kirimSatu(kunci) {
+    return Simpanan.ambil('q:' + kunci).then(function (item) {
+      if (!item) return 'ok';
+      if (item.konflik) return 'konflik';
+      var s = sesi();
+      if (!s) return 'token';
+      return api({
+        action: 'submitSesi', token: s.token, tarikh: item.tarikh, rehat_id: item.rehat_id,
+        guru_id: item.guru_id, versi: item.versi, request_id: item.request_id,
+        rekod: item.rekod.map(function (m) { return { murid_id: m.murid_id, status: m.status }; })
+      }, true).then(function (r) {
+        if (!r.ok && r.code === 'TOKEN') { buang(KUNCI[s.role]); return 'token'; }
+        if (!r.ok && r.code === 'SERVER') return 'offline'; // ralat sementara: cuba lagi nanti
+        // Rekod mungkin diubah semasa dihantar
+        return Simpanan.ambil('q:' + kunci).then(function (kini) {
+          if (!kini) return 'ok';
+          var sama = kini.request_id === item.request_id;
+          if (r.ok) {
+            kini.versi = r.versi;
+            return (sama ? Simpanan.padam('q:' + kunci) : Simpanan.simpan('q:' + kunci, kini))
+              .then(function () { return kemasHarian(item, r.versi); })
+              .then(function () { return 'ok'; });
+          }
+          if (r.code === 'KONFLIK') kini.konflik = r.sesi;
+          else kini.ralat = r.message;
+          return Simpanan.simpan('q:' + kunci, kini)
+            .then(function () { return r.code === 'KONFLIK' ? 'konflik' : 'ralat'; });
+        });
+      }, function (err) {
+        if (err.offline) return 'offline';
+        throw err;
+      });
+    });
+  }
+
+  // Salinan harian dikemas kini supaya paparan offline betul
+  function kemasHarian(item, versi) {
+    var k = 'harian:' + item.tarikh;
+    return Simpanan.ambil(k).then(function (semua) {
+      semua = (semua || []).filter(function (x) { return x.rehat_id !== item.rehat_id; });
+      semua.push({ rehat_id: item.rehat_id, versi: versi, oleh_id: item.guru_id || 'ADMIN',
+        oleh: item.guru_nama || 'Admin', masa: '', rekod: item.rekod });
+      return Simpanan.simpan(k, semua);
+    });
+  }
+
+  // Dipanggil apabila aplikasi dibuka, internet kembali, dan setiap minit
+  function hantarSemua() {
+    return Simpanan.senarai('q:').then(function (antrian) {
+      var boleh = antrian.filter(function (i) { return !i.konflik && !i.ralat; });
+      if (!boleh.length || !sesi()) return;
+      return boleh.reduce(function (p, item) {
+        return p.then(function (keputusan) {
+          return kirim(item.kunci).then(function (r) { return keputusan.concat(r); });
+        });
+      }, Promise.resolve([])).then(function (keputusan) {
+        kemasLencana();
+        if (keputusan.indexOf('token') >= 0 && !sesi()) { pergi('masuk'); return; }
+        var berubah = keputusan.some(function (r) { return r !== 'offline' && r !== 'token'; });
+        if (berubah && location.hash === '#kehadiran') papar();
+      });
+    }).catch(function () {});
+  }
+
+  function kemasLencana() {
+    return Simpanan.kunci('q:').then(function (k) {
+      var lencana = document.getElementById('lencana');
+      if (!lencana) return;
+      lencana.hidden = !k.length;
+      lencana.textContent = k.length + ' belum dihantar';
+    }).catch(function () {});
   }
 
   /* ---------- S-01 dan S-07 ---------- */
@@ -141,6 +252,7 @@
           simpan(KUNCI[role], { role: r.role, token: r.token, exp: r.exp });
           data = null;
           pergi(role === 'admin' ? 'murid' : 'nama');
+          hantarSemua(); // rekod yang tertunggak semasa token tamat
         })
         .catch(function (err) { mesej.textContent = err.message; })
         .finally(function () { butang.disabled = false; });
@@ -207,7 +319,7 @@
     status.textContent = '';
     status.className = 'nota';
     return tindakan(action, isi).then(function (r) {
-      data = r;
+      simpanData(r);
       if (action === 'setRmt') pilihan = {};
       pesan = mesej;
       papar();
@@ -267,8 +379,29 @@
       var no = ++giliran;
       var t = pilihTarikh, r = pilihRehat;
       isi.replaceChildren(el('p', { class: 'nota' }, 'Sedang memuatkan'));
+      var offline = false, pasti = true;
       tindakan('getHarian', { tarikh: t }).then(function (hasil) {
-        if (no === giliran && isi.isConnected) lukisSesi(isi, t, r, hasil.sesi, muat);
+        Simpanan.simpan('harian:' + t, hasil.sesi).catch(function () {});
+        return hasil.sesi;
+      }, function (err) {
+        if (!err.offline) throw err;
+        offline = true;
+        return Simpanan.ambil('harian:' + t).then(function (c) { pasti = !!c; return c || []; });
+      }).then(function (semuaSesi) {
+        return Simpanan.senarai('q:').then(function (antrian) {
+          if (no !== giliran || !isi.isConnected) return;
+          var kunci = t + '_' + r;
+          lukisSesi(isi, t, r, semuaSesi, muat, null,
+            antrian.filter(function (i) { return i.kunci === kunci; })[0]);
+          var nota = [];
+          if (offline) {
+            nota.push(el('p', { class: 'amaran' }, 'Offline: rekod disimpan pada telefon dan dihantar kemudian.' +
+              (pasti ? '' : ' Tidak dapat semak sama ada sesi ini sudah direkodkan.')));
+          }
+          var lain = antrian.filter(function (i) { return i.kunci !== kunci; });
+          if (lain.length) nota.push(kadAntrian(lain, tarikh, rehat, muat));
+          isi.prepend.apply(isi, nota);
+        });
       }).catch(function (err) {
         if (no !== giliran) return;
         isi.replaceChildren(el('p', { class: 'ralat', role: 'alert' }, err.message),
@@ -282,7 +415,68 @@
     return [amaranKelas(), el('div', { class: 'baris' }, [tarikh, rehat]), isi];
   }
 
-  function lukisSesi(isi, tarikh, rehatId, semuaSesi, muatSemula, mod) {
+  function kadAntrian(antrian, tarikh, rehat, muat) {
+    return el('section', { class: 'kad' }, [el('h3', {}, 'Belum dihantar')].concat(antrian.map(function (i) {
+      var r = data.rehat.filter(function (x) { return x.id === i.rehat_id; })[0];
+      var keadaan = i.konflik ? 'bertembung' : i.ralat ? 'ralat' : 'menunggu internet';
+      return el('div', { class: 'baris' }, [
+        el('span', {}, i.tarikh + ', ' + (r ? r.nama : i.rehat_id) + ': ' + keadaan),
+        el('button', { class: 'sekunder', onclick: function () {
+          tarikh.value = i.tarikh;
+          rehat.value = i.rehat_id;
+          muat();
+        } }, 'Buka')
+      ]);
+    })));
+  }
+
+  // Butang untuk rekod yang belum dihantar bagi sesi yang sedang dipaparkan
+  function panelAntrian(item, muatSemula) {
+    var kunci = 'q:' + item.kunci;
+    function cuba(ubah) {
+      ubah();
+      item.ralat = '';
+      Simpanan.simpan(kunci, item).then(function () { return kirim(item.kunci); }).then(selepasKirim);
+    }
+    function buangItem() {
+      if (!window.confirm('Buang tandaan anda yang belum dihantar?')) return;
+      Simpanan.padam(kunci).then(function () { delete draf[item.kunci]; kemasLencana(); muatSemula(); });
+    }
+    if (item.konflik) {
+      var k = item.konflik;
+      return el('div', { class: 'amaran', role: 'alert' }, [
+        el('p', {}, 'Sesi ini sudah direkodkan oleh ' + k.oleh + (k.masa ? ' pada ' + k.masa : '') +
+          '. Tandaan anda belum dihantar.'),
+        el('div', { class: 'baris' }, [
+          el('button', { class: 'sekunder', onclick: buangItem }, 'Guna rekod mereka'),
+          el('button', { onclick: function () {
+            cuba(function () { item.versi = k.versi; item.konflik = null; });
+          } }, 'Ganti')
+        ])
+      ]);
+    }
+    return el('div', { class: 'amaran', role: 'alert' }, [
+      el('p', {}, item.ralat || 'Disimpan pada telefon, belum dihantar.'),
+      el('div', { class: 'baris' }, [
+        el('button', { onclick: function () {
+          cuba(function () {
+            var guru = ambil(KUNCI.nama);
+            if (guru) { item.guru_id = guru.id; item.guru_nama = guru.nama; }
+          });
+        } }, 'Cuba lagi'),
+        el('button', { class: 'sekunder', onclick: buangItem }, 'Buang')
+      ])
+    ]);
+  }
+
+  function selepasKirim(keputusan, ringkasan) {
+    if (keputusan === 'token') { pergi('masuk'); return; }
+    if (keputusan === 'ok') pesan = 'Rekod disimpan' + (ringkasan ? ': ' + ringkasan : '') + '.';
+    if (keputusan === 'offline') pesan = 'Disimpan pada telefon, akan dihantar.';
+    papar();
+  }
+
+  function lukisSesi(isi, tarikh, rehatId, semuaSesi, muatSemula, mod, item) {
     var s = sesi();
     var guru = ambil(KUNCI.nama);
     var kunci = tarikh + '_' + rehatId;
@@ -290,15 +484,16 @@
     var kini = hariIni();
     var lewat = s.role !== 'admin' && bezaHari(tarikh, kini) > 3;
     var olehLain = rekodSesi && s.role !== 'admin' && guru && rekodSesi.oleh_id !== guru.id;
-    if (!mod) mod = lewat ? 'baca' : olehLain ? 'tanya' : 'ubah';
+    if (!mod) mod = lewat ? 'baca' : olehLain && !item ? 'tanya' : 'ubah';
 
     // Senarai: rekod sedia ada, ditambah murid RMT semasa (rekod baharu atau hari ini)
     var rehatKelas = {};
     data.kelas.forEach(function (k) { rehatKelas[k.kelas] = k.rehat_id; });
     var sudah = {};
     semuaSesi.forEach(function (x) { x.rekod.forEach(function (m) { sudah[m.murid_id] = true; }); });
-    var senarai = rekodSesi ? rekodSesi.rekod.slice() : [];
-    if (!rekodSesi || tarikh === kini) {
+    // Tandaan yang belum dihantar didahulukan
+    var senarai = item ? item.rekod.slice() : rekodSesi ? rekodSesi.rekod.slice() : [];
+    if (!item && (!rekodSesi || tarikh === kini)) {
       data.murid.forEach(function (m) {
         if (m.rmt && rehatKelas[m.kelas] === rehatId && !sudah[m.id]) {
           senarai.push({ murid_id: m.id, nama: m.nama, kelas: m.kelas, status: 'HADIR' });
@@ -308,7 +503,8 @@
     senarai.sort(function (x, y) { return banding(x.kelas, y.kelas) || banding(x.nama, y.nama); });
 
     var atas = [];
-    if (rekodSesi) {
+    if (item) atas.push(panelAntrian(item, muatSemula));
+    else if (rekodSesi) {
       atas.push(el('p', { class: 'amaran', role: 'status' },
         'Sudah direkodkan oleh ' + rekodSesi.oleh + (rekodSesi.masa ? ' pada ' + rekodSesi.masa : '') + '.'));
     }
@@ -336,8 +532,7 @@
     var ubahan = draf[kunci] = draf[kunci] || {};
     var status = el('p', { role: 'status' });
     var kira = el('strong', {});
-    var hantarButang = el('button', {}, rekodSesi ? 'Kemas kini' : 'Hantar');
-    var requestId = '';
+    var hantarButang = el('button', {}, rekodSesi || item ? 'Kemas kini' : 'Hantar');
 
     function statusMurid(m) { return ubahan[m.murid_id] || m.status; }
     function jumlah() {
@@ -363,7 +558,6 @@
       if (mod === 'baca') butang.disabled = true;
       butang.addEventListener('click', function () {
         ubahan[m.murid_id] = statusMurid(m) === 'HADIR' ? 'TIDAK_HADIR' : 'HADIR';
-        requestId = '';
         lukis();
         kira.textContent = jumlah();
       });
@@ -372,53 +566,33 @@
     });
     kira.textContent = jumlah();
 
-    function hantar(versi) {
-      // request_id sama digunakan jika cubaan diulang tanpa perubahan
-      requestId = requestId || idRawak();
+    // Simpan pada telefon dahulu, kemudian hantar
+    hantarButang.addEventListener('click', function () {
+      if (!window.confirm(jumlah() + '. Hantar rekod?')) return;
       hantarButang.disabled = true;
       status.className = 'nota';
       status.textContent = 'Sedang menghantar';
-      var s2 = sesi();
-      if (!s2) { pergi('masuk'); return; }
-      api({
-        action: 'submitSesi', token: s2.token, tarikh: tarikh, rehat_id: rehatId,
-        guru_id: guru ? guru.id : '', versi: versi, request_id: requestId,
-        rekod: senarai.map(function (m) { return { murid_id: m.murid_id, status: statusMurid(m) }; })
-      }).then(function (r) {
-        if (r.ok) {
-          delete draf[kunci];
-          pesan = 'Rekod disimpan: ' + jumlah() + '.';
-          papar();
-          return;
-        }
-        if (r.code === 'TOKEN') { buang(KUNCI[s2.role]); pergi(s2.role === 'admin' ? 'admin' : 'masuk'); return; }
-        if (r.code === 'GURU') { buang(KUNCI.nama); pergi('nama'); return; }
-        if (r.code === 'KONFLIK') { konflik(r.sesi); return; }
-        throw new Error(r.message);
-      }).catch(function (err) {
+      var ringkasan = jumlah();
+      var baharu = {
+        kunci: kunci, tarikh: tarikh, rehat_id: rehatId,
+        guru_id: guru ? guru.id : '', guru_nama: guru ? guru.nama : '',
+        versi: item ? item.versi : rekodSesi ? rekodSesi.versi : 0,
+        request_id: idRawak(),
+        konflik: item ? item.konflik : null, ralat: '',
+        rekod: senarai.map(function (m) {
+          return { murid_id: m.murid_id, nama: m.nama, kelas: m.kelas, status: statusMurid(m) };
+        })
+      };
+      Simpanan.simpan('q:' + kunci, baharu).then(function () {
+        delete draf[kunci];
+        return kirim(kunci);
+      }).then(function (keputusan) {
+        selepasKirim(keputusan, ringkasan);
+      }).catch(function () {
         hantarButang.disabled = false;
-        hantarButang.textContent = 'Cuba lagi';
         status.className = 'ralat';
-        status.textContent = err.message + ' Tandaan anda belum dihantar.';
+        status.textContent = 'Tidak dapat simpan pada telefon ini.';
       });
-    }
-
-    // Orang lain menghantar sesi yang sama semasa kita menanda
-    function konflik(terkini) {
-      status.className = 'ralat';
-      status.textContent = 'Sesi ini sudah direkodkan oleh ' + terkini.oleh +
-        (terkini.masa ? ' pada ' + terkini.masa : '') + '.';
-      status.append(el('span', { class: 'baris' }, [
-        el('button', { type: 'button', class: 'sekunder', onclick: function () {
-          delete draf[kunci];
-          muatSemula();
-        } }, 'Lihat rekod'),
-        el('button', { type: 'button', onclick: function () { hantar(terkini.versi); } }, 'Ganti')
-      ]));
-    }
-
-    hantarButang.addEventListener('click', function () {
-      if (window.confirm(jumlah() + '. Hantar rekod?')) hantar(rekodSesi ? rekodSesi.versi : 0);
     });
 
     var bawah = el('div', { class: 'bar-simpan baris' }, [kira, mod === 'baca' ? null : hantarButang]);
@@ -762,6 +936,7 @@
     });
 
     var tindakan = el('div', { class: 'tindakan' }, [
+      el('a', { id: 'lencana', class: 'lencana', href: '#kehadiran', hidden: '' }),
       s.role === 'admin' ? null
         : el('button', { class: 'sekunder', onclick: function () { pergi('admin'); } }, 'Admin'),
       el('button', { class: 'sekunder', onclick: keluar }, 'Keluar')
@@ -793,10 +968,14 @@
           tindakan
         ])
       ].concat(badan))));
+    kemasLencana();
 
     function lukis() {
       var anak;
-      if (nama === 'murid') anak = skrinMurid(s.role === 'admin');
+      if (data.offline && (nama === 'murid' || nama === 'tetapan')) {
+        anak = [el('p', { class: 'amaran' }, 'Offline: skrin ini memerlukan internet.')];
+      }
+      else if (nama === 'murid') anak = skrinMurid(s.role === 'admin');
       else if (nama === 'kehadiran') anak = skrinKehadiran();
       else if (nama === 'tetapan') anak = skrinTetapan();
       else anak = [el('div', { class: 'kad' }, [
@@ -808,7 +987,7 @@
     }
 
     // Tetapan perlu data penuh admin, bukan data yang dimuat sebagai guru
-    if (data && data.role === s.role && nama !== 'kehadiran') lukis();
+    if (data && data.role === s.role && !data.offline && nama !== 'kehadiran') lukis();
     else muatData().then(function (ok) { if (ok && isi.isConnected) lukis(); })
       .catch(function (err) { isi.replaceChildren(el('p', { class: 'ralat' }, err.message)); });
   }
@@ -832,5 +1011,15 @@
   }
 
   window.addEventListener('hashchange', papar);
+  window.addEventListener('online', hantarSemua);
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') hantarSemua();
+  });
+  setInterval(hantarSemua, 60000);
+  if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  }
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
   papar();
+  hantarSemua();
 })();

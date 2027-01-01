@@ -85,3 +85,21 @@ Sebelum uji: ada nama guru, murid RMT sudah ditandakan, dan setiap kelas mereka 
 | Tarikh 4 hari lepas (guru) | Baca sahaja |
 
 Internet masih diperlukan. Simpanan offline dibina pada Fasa 4.
+
+## Fasa 4: Offline (PWA)
+
+`Code.gs` tidak berubah. Offline hanya boleh diuji apabila laman dibuka melalui `https`, bukan fail ZIP, jadi sambungkan Netlify:
+
+1. Buka https://app.netlify.com dan daftar dengan akaun GitHub.
+2. **Add new project > Import an existing project > GitHub**, pilih `rmtskbs2027`.
+3. Branch: `claude/gifted-thompson-dzkbib`. Build command dibiarkan kosong. Publish directory: `web`.
+4. **Deploy**, kemudian buka URL di telefon dalam Chrome (Android) atau Safari (iPhone).
+5. Pilih **Add to Home Screen**, buka dari ikon, masuk PIN, pilih nama, dan buka **Kehadiran** sekali semasa online.
+
+| Ujian (di telefon) | Lulus bila |
+|-------|-----------|
+| Mod pesawat, buka aplikasi, tanda, Hantar | "Disimpan pada telefon, akan dihantar" |
+| Matikan mod pesawat dan biarkan aplikasi terbuka | Lencana "belum dihantar" hilang, satu rekod sahaja dalam Sheet |
+| Dua telefon hantar sesi sama | Amaran, tiada timpa senyap |
+
+Rekod hanya dihantar semasa aplikasi terbuka (atau apabila dibuka semula).

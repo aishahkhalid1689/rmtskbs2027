@@ -95,3 +95,8 @@ button.hadir[aria-pressed="true"] { background: var(--pic); border-color: var(--
 button.hadir[aria-pressed="true"] .tanda { color: var(--bahaya); }
 button.hadir:disabled { color: var(--teks-2); }
 .bar-simpan:has(strong) { justify-content: space-between; }
+
+/* F-08 */
+.lencana { display: flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: 10px;
+  background: var(--krim-kuning); color: var(--amaran); font-size: 14px; font-weight: 600; text-decoration: none; }
+.amaran p { margin-bottom: 8px; }
