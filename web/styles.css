@@ -84,3 +84,14 @@ button.kecil { font-size: 14px; padding: 4px 12px; color: var(--bahaya); border-
   .kandungan { padding: 24px; }
 }
 @media (min-width: 1024px) { .bar-simpan { bottom: 8px; } }
+
+/* S-03 */
+button.hadir { width: 100%; min-height: 56px; display: flex; justify-content: space-between; align-items: center;
+  gap: 8px; text-align: left; margin-bottom: 4px; background: var(--putih); color: var(--teks);
+  border-color: #e6e1da; font-weight: 400; }
+button.hadir span:first-child { overflow-wrap: anywhere; min-width: 0; }
+button.hadir .tanda { white-space: nowrap; color: #2F6B4F; font-size: 14px; font-weight: 600; }
+button.hadir[aria-pressed="true"] { background: var(--pic); border-color: var(--bahaya); color: var(--bahaya); }
+button.hadir[aria-pressed="true"] .tanda { color: var(--bahaya); }
+button.hadir:disabled { color: var(--teks-2); }
+.bar-simpan:has(strong) { justify-content: space-between; }

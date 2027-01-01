@@ -1,4 +1,4 @@
-/* e-RMT: Fasa 1-2 (S-01, S-05, S-06, S-07 dan navigasi). Rujuk docs/03-AFD.md dan 04-DBD.md. */
+/* e-RMT: Fasa 1-3 (S-01, S-03, S-05, S-06, S-07 dan navigasi). Rujuk docs/03-AFD.md dan 04-DBD.md. */
 (function () {
   'use strict';
 
@@ -9,6 +9,9 @@
   var pesan = ''; // mesej status selepas simpan
   var pilihan = {}; // id murid -> rmt, belum disimpan
   var paparan = ''; // penapis kelas pada skrin Murid RMT
+  var pilihTarikh = ''; // S-03
+  var pilihRehat = '';
+  var draf = {}; // tarikh_rehat -> {murid_id: status}, belum dihantar
   var data = null; // hasil bootstrap, dalam ingatan sahaja (cache offline: Fasa 4)
 
   // Ikon garisan gaya Lucide
@@ -115,6 +118,8 @@
     data = null;
     pilihan = {};
     paparan = '';
+    pilihTarikh = pilihRehat = '';
+    draf = {};
     pergi('masuk');
   }
 
@@ -226,6 +231,198 @@
     if (!tiada.length) return null;
     return el('p', { class: 'amaran', role: 'status' },
       'Amaran: kelas belum ada waktu rehat: ' + tiada.join(', '));
+  }
+
+  /* ---------- S-03 Kehadiran ---------- */
+
+  function hariIni() {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }).format(new Date());
+  }
+
+  function bezaHari(dari, hingga) {
+    return Math.round((Date.parse(hingga) - Date.parse(dari)) / 86400000);
+  }
+
+  function idRawak() {
+    return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
+  }
+
+  function skrinKehadiran() {
+    var s = sesi();
+    var kini = hariIni();
+    var tarikh = el('input', { type: 'date', max: kini, 'aria-label': 'Tarikh' });
+    tarikh.value = pilihTarikh || kini;
+    if (!data.rehat.length) return [el('div', { class: 'kad' }, 'Tiada waktu rehat. Minta admin tetapkan.')];
+    var rehat = el('select', { 'aria-label': 'Waktu rehat' }, data.rehat.map(function (r) {
+      return el('option', { value: r.id }, r.nama + (r.masa ? ' (' + r.masa + ')' : ''));
+    }));
+    rehat.value = pilihRehat || data.rehat[0].id;
+    if (rehat.selectedIndex < 0) rehat.selectedIndex = 0;
+    var isi = el('div', { class: 'isi' });
+    var giliran = 0;
+
+    function muat() {
+      pilihTarikh = tarikh.value || kini;
+      pilihRehat = rehat.value;
+      var no = ++giliran;
+      var t = pilihTarikh, r = pilihRehat;
+      isi.replaceChildren(el('p', { class: 'nota' }, 'Sedang memuatkan'));
+      tindakan('getHarian', { tarikh: t }).then(function (hasil) {
+        if (no === giliran && isi.isConnected) lukisSesi(isi, t, r, hasil.sesi, muat);
+      }).catch(function (err) {
+        if (no !== giliran) return;
+        isi.replaceChildren(el('p', { class: 'ralat', role: 'alert' }, err.message),
+          el('button', { onclick: muat }, 'Cuba lagi'));
+      });
+    }
+
+    tarikh.addEventListener('change', muat);
+    rehat.addEventListener('change', muat);
+    muat();
+    return [amaranKelas(), el('div', { class: 'baris' }, [tarikh, rehat]), isi];
+  }
+
+  function lukisSesi(isi, tarikh, rehatId, semuaSesi, muatSemula, mod) {
+    var s = sesi();
+    var guru = ambil(KUNCI.nama);
+    var kunci = tarikh + '_' + rehatId;
+    var rekodSesi = semuaSesi.filter(function (x) { return x.rehat_id === rehatId; })[0];
+    var kini = hariIni();
+    var lewat = s.role !== 'admin' && bezaHari(tarikh, kini) > 3;
+    var olehLain = rekodSesi && s.role !== 'admin' && guru && rekodSesi.oleh_id !== guru.id;
+    if (!mod) mod = lewat ? 'baca' : olehLain ? 'tanya' : 'ubah';
+
+    // Senarai: rekod sedia ada, ditambah murid RMT semasa (rekod baharu atau hari ini)
+    var rehatKelas = {};
+    data.kelas.forEach(function (k) { rehatKelas[k.kelas] = k.rehat_id; });
+    var sudah = {};
+    semuaSesi.forEach(function (x) { x.rekod.forEach(function (m) { sudah[m.murid_id] = true; }); });
+    var senarai = rekodSesi ? rekodSesi.rekod.slice() : [];
+    if (!rekodSesi || tarikh === kini) {
+      data.murid.forEach(function (m) {
+        if (m.rmt && rehatKelas[m.kelas] === rehatId && !sudah[m.id]) {
+          senarai.push({ murid_id: m.id, nama: m.nama, kelas: m.kelas, status: 'HADIR' });
+        }
+      });
+    }
+    senarai.sort(function (x, y) { return banding(x.kelas, y.kelas) || banding(x.nama, y.nama); });
+
+    var atas = [];
+    if (rekodSesi) {
+      atas.push(el('p', { class: 'amaran', role: 'status' },
+        'Sudah direkodkan oleh ' + rekodSesi.oleh + (rekodSesi.masa ? ' pada ' + rekodSesi.masa : '') + '.'));
+    }
+    if (lewat) atas.push(el('p', { class: 'nota' }, 'Rekod melebihi 3 hari: baca sahaja. Hubungi admin.'));
+
+    if (mod === 'tanya') {
+      atas.push(el('div', { class: 'baris' }, [
+        el('button', { class: 'sekunder', onclick: function () {
+          lukisSesi(isi, tarikh, rehatId, semuaSesi, muatSemula, 'baca');
+        } }, 'Lihat rekod'),
+        el('button', { onclick: function () {
+          lukisSesi(isi, tarikh, rehatId, semuaSesi, muatSemula, 'ubah');
+        } }, 'Ganti')
+      ]));
+      isi.replaceChildren.apply(isi, atas);
+      return;
+    }
+
+    if (!senarai.length) {
+      isi.replaceChildren.apply(isi, atas.concat(
+        el('div', { class: 'kad' }, 'Tiada murid untuk waktu rehat ini.')));
+      return;
+    }
+
+    var ubahan = draf[kunci] = draf[kunci] || {};
+    var status = el('p', { role: 'status' });
+    var kira = el('strong', {});
+    var hantarButang = el('button', {}, rekodSesi ? 'Kemas kini' : 'Hantar');
+    var requestId = '';
+
+    function statusMurid(m) { return ubahan[m.murid_id] || m.status; }
+    function jumlah() {
+      var tiada = senarai.filter(function (m) { return statusMurid(m) === 'TIDAK_HADIR'; }).length;
+      return (senarai.length - tiada) + ' hadir, ' + tiada + ' tidak hadir';
+    }
+
+    var kumpulan = [];
+    var kelasSemasa = null, kad = null;
+    senarai.forEach(function (m) {
+      if (m.kelas !== kelasSemasa) {
+        kelasSemasa = m.kelas;
+        kad = el('section', { class: 'kad' }, el('h3', {}, m.kelas));
+        kumpulan.push(kad);
+      }
+      var label = el('span', { class: 'tanda' });
+      var butang = el('button', { type: 'button', class: 'hadir' }, [el('span', {}, m.nama), label]);
+      function lukis() {
+        var tiada = statusMurid(m) === 'TIDAK_HADIR';
+        butang.setAttribute('aria-pressed', String(tiada));
+        label.textContent = tiada ? '\u2715 Tidak hadir' : '\u2713 Hadir';
+      }
+      if (mod === 'baca') butang.disabled = true;
+      butang.addEventListener('click', function () {
+        ubahan[m.murid_id] = statusMurid(m) === 'HADIR' ? 'TIDAK_HADIR' : 'HADIR';
+        requestId = '';
+        lukis();
+        kira.textContent = jumlah();
+      });
+      lukis();
+      kad.append(butang);
+    });
+    kira.textContent = jumlah();
+
+    function hantar(versi) {
+      // request_id sama digunakan jika cubaan diulang tanpa perubahan
+      requestId = requestId || idRawak();
+      hantarButang.disabled = true;
+      status.className = 'nota';
+      status.textContent = 'Sedang menghantar';
+      var s2 = sesi();
+      if (!s2) { pergi('masuk'); return; }
+      api({
+        action: 'submitSesi', token: s2.token, tarikh: tarikh, rehat_id: rehatId,
+        guru_id: guru ? guru.id : '', versi: versi, request_id: requestId,
+        rekod: senarai.map(function (m) { return { murid_id: m.murid_id, status: statusMurid(m) }; })
+      }).then(function (r) {
+        if (r.ok) {
+          delete draf[kunci];
+          pesan = 'Rekod disimpan: ' + jumlah() + '.';
+          papar();
+          return;
+        }
+        if (r.code === 'TOKEN') { buang(KUNCI[s2.role]); pergi(s2.role === 'admin' ? 'admin' : 'masuk'); return; }
+        if (r.code === 'GURU') { buang(KUNCI.nama); pergi('nama'); return; }
+        if (r.code === 'KONFLIK') { konflik(r.sesi); return; }
+        throw new Error(r.message);
+      }).catch(function (err) {
+        hantarButang.disabled = false;
+        hantarButang.textContent = 'Cuba lagi';
+        status.className = 'ralat';
+        status.textContent = err.message + ' Tandaan anda belum dihantar.';
+      });
+    }
+
+    // Orang lain menghantar sesi yang sama semasa kita menanda
+    function konflik(terkini) {
+      status.className = 'ralat';
+      status.textContent = 'Sesi ini sudah direkodkan oleh ' + terkini.oleh +
+        (terkini.masa ? ' pada ' + terkini.masa : '') + '.';
+      status.append(el('span', { class: 'baris' }, [
+        el('button', { type: 'button', class: 'sekunder', onclick: function () {
+          delete draf[kunci];
+          muatSemula();
+        } }, 'Lihat rekod'),
+        el('button', { type: 'button', onclick: function () { hantar(terkini.versi); } }, 'Ganti')
+      ]));
+    }
+
+    hantarButang.addEventListener('click', function () {
+      if (window.confirm(jumlah() + '. Hantar rekod?')) hantar(rekodSesi ? rekodSesi.versi : 0);
+    });
+
+    var bawah = el('div', { class: 'bar-simpan baris' }, [kira, mod === 'baca' ? null : hantarButang]);
+    isi.replaceChildren.apply(isi, atas.concat(kumpulan, status, bawah));
   }
 
   /* ---------- S-05 Murid RMT ---------- */
@@ -600,6 +797,7 @@
     function lukis() {
       var anak;
       if (nama === 'murid') anak = skrinMurid(s.role === 'admin');
+      else if (nama === 'kehadiran') anak = skrinKehadiran();
       else if (nama === 'tetapan') anak = skrinTetapan();
       else anak = [el('div', { class: 'kad' }, [
         el('p', {}, 'Skrin ini akan dibina pada ' + info.fasa + '.'),
@@ -610,7 +808,7 @@
     }
 
     // Tetapan perlu data penuh admin, bukan data yang dimuat sebagai guru
-    if (data && data.role === s.role) lukis();
+    if (data && data.role === s.role && nama !== 'kehadiran') lukis();
     else muatData().then(function (ok) { if (ok && isi.isConnected) lukis(); })
       .catch(function (err) { isi.replaceChildren(el('p', { class: 'ralat' }, err.message)); });
   }

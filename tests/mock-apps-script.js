@@ -14,13 +14,17 @@ function createBackend() {
 
   function makeSheet() {
     const rows = [];
+    let max = 1000;
     const sheet = {
       rows,
       getLastRow: () => rows.length,
-      getMaxRows: () => 1000,
+      getMaxRows: () => max,
+      insertRowsAfter: (after, n) => { max += n; },
       setFrozenRows: () => {},
       getDataRange: () => ({ getValues: () => rows.map((r) => r.slice()) }),
-      getRange: (r, c) => {
+      getRange: (r, c, n = 1) => {
+        // Apps Script menolak julat di luar grid
+        if (r + n - 1 > max) throw new Error('Julat di luar baris sheet');
         const range = {
           setValues(v) {
             v.forEach((line, i) => {
@@ -41,7 +45,10 @@ function createBackend() {
   const b64 = (x) => Buffer.from(x).toString('base64').replace(/\+/g, '-').replace(/\//g, '_');
   const ctx = {
     console: { error: () => {} },
-    Date: class extends Date { static now() { return now(); } },
+    Date: class extends Date {
+      constructor(...a) { if (a.length) super(...a); else super(now()); }
+      static now() { return now(); }
+    },
     Logger: { log: (m) => logs.push(String(m)) },
     SpreadsheetApp: { getActiveSpreadsheet: () => ({
       getSheetByName: (n) => sheets[n] || null,
@@ -67,7 +74,12 @@ function createBackend() {
       base64EncodeWebSafe: b64,
       base64DecodeWebSafe: (s) => [...Buffer.from(s, 'base64url')],
       newBlob: (bytes) => ({ getDataAsString: () => Buffer.from(bytes).toString() }),
-      formatDate: () => new Date(now()).toISOString().slice(0, 19)
+      formatDate: (d, zon, corak) => {
+        const t = new Date(d.getTime() + 8 * 3600000).toISOString(); // Asia/Kuala_Lumpur
+        if (corak === 'yyyy-MM-dd') return t.slice(0, 10);
+        if (corak === 'HH:mm') return t.slice(11, 16);
+        return t.slice(0, 19);
+      }
     },
     ContentService: {
       MimeType: { JSON: 'json' },

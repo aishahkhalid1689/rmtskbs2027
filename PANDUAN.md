@@ -65,3 +65,23 @@ Kemudian, sebagai admin:
 | Tambah murid, kemudian Buang | Muncul, kemudian hilang |
 | Tambah nama guru | Muncul di skrin pilih nama |
 | Tukar PIN | Semua telefon diminta PIN baharu |
+
+## Fasa 3: Kehadiran
+
+Kemas kini `Code.gs`, deploy **New version**, dan muat turun ZIP semula (sama seperti Fasa 2).
+
+Sebelum uji: ada nama guru, murid RMT sudah ditandakan, dan setiap kelas mereka ada waktu rehat.
+
+1. Log masuk guru, pilih nama, tekan **Kehadiran**.
+2. Pilih waktu rehat. Tekan nama murid yang tidak hadir.
+3. Tekan **Hantar** dan sahkan.
+
+| Ujian | Lulus bila |
+|-------|-----------|
+| Hantar | Rekod masuk tab `Sesi` dan `Kehadiran` |
+| Ubah dan tekan Kemas kini | Status berubah, tiada baris berganda |
+| Guru lain buka sesi sama | Nama guru dan masa dipaparkan, pilih Lihat rekod atau Ganti |
+| Tarikh 3 hari lepas | Boleh diubah |
+| Tarikh 4 hari lepas (guru) | Baca sahaja |
+
+Internet masih diperlukan. Simpanan offline dibina pada Fasa 4.

@@ -191,3 +191,77 @@ test('PIN 6-32 huruf dan angka boleh ditetapkan untuk guru dan admin', () => {
   assert.ok(b.call({ action: 'login', role: 'guru', pin: 'Kantin2027' }).ok);
   assert.strictEqual(b.call({ action: 'login', role: 'guru', pin: 'kantin2027' }).code, 'PIN');
 });
+
+function sedia(n = 4) {
+  const b = ready();
+  const ta = admin(b);
+  const up = b.call({ action: 'uploadMurid', token: ta, rows: murid(n) });
+  b.call({ action: 'setRmt', token: ta, tambah: up.murid.map((m) => m.id) });
+  b.call({ action: 'saveGuru', token: ta, guru: { nama: 'Cikgu A' } });
+  const guru = b.call({ action: 'saveGuru', token: ta, guru: { nama: 'Cikgu B' } }).guru;
+  const token = b.call({ action: 'login', role: 'guru', pin: b.pins().guru }).token;
+  return { b, ta, token, guru, ids: up.murid.map((m) => m.id) };
+}
+const hari = (b, lepas) => new Date(b.ctx.Date.now() + 8 * 3600000 - lepas * 86400000).toISOString().slice(0, 10);
+function hantar(x, token, extra) {
+  return x.b.call(Object.assign({
+    action: 'submitSesi', token, tarikh: hari(x.b, 0), rehat_id: 'R1', guru_id: x.guru[0].id, versi: 0,
+    request_id: 'req-' + Math.random().toString(36).slice(2, 12),
+    rekod: x.ids.map((id, i) => ({ murid_id: id, status: i ? 'HADIR' : 'TIDAK_HADIR' }))
+  }, extra));
+}
+
+test('F-06: rekod masuk Sheet; hantaran berulang tidak berganda', () => {
+  const x = sedia();
+  assert.strictEqual(hantar(x, x.token, { request_id: 'sama-1234' }).versi, 1);
+  assert.strictEqual(hantar(x, x.token, { request_id: 'sama-1234' }).versi, 1);
+  assert.strictEqual(x.b.sheets.Sesi.rows.length, 2);
+  assert.strictEqual(x.b.sheets.Kehadiran.rows.length, 5);
+  const h = x.b.call({ action: 'getHarian', token: x.token, tarikh: hari(x.b, 0) });
+  assert.strictEqual(h.sesi[0].oleh, 'Cikgu A');
+  assert.strictEqual(h.sesi[0].rekod.filter((r) => r.status === 'TIDAK_HADIR').length, 1);
+});
+
+test('F-07: konflik tidak menimpa senyap; Ganti naikkan versi', () => {
+  const x = sedia();
+  hantar(x, x.token);
+  const semua = x.ids.map((id) => ({ murid_id: id, status: 'HADIR' }));
+  const k = hantar(x, x.token, { guru_id: x.guru[1].id, rekod: semua });
+  assert.strictEqual(k.code, 'KONFLIK');
+  assert.strictEqual(k.sesi.oleh, 'Cikgu A');
+  assert.strictEqual(x.b.sheets.Kehadiran.rows[1][5], 'TIDAK_HADIR');
+  assert.strictEqual(hantar(x, x.token, { guru_id: x.guru[1].id, rekod: semua, versi: k.sesi.versi }).versi, 2);
+  assert.strictEqual(x.b.sheets.Kehadiran.rows[1][5], 'HADIR');
+  assert.strictEqual(x.b.sheets.Kehadiran.rows.length, 5);
+});
+
+test('F-07: guru 3 hari diterima, 4 ditolak, admin bebas, masa depan ditolak', () => {
+  const x = sedia();
+  assert.ok(hantar(x, x.token, { tarikh: hari(x.b, 3) }).ok);
+  assert.strictEqual(hantar(x, x.token, { tarikh: hari(x.b, 4) }).code, 'LEWAT');
+  assert.strictEqual(hantar(x, x.token, { tarikh: hari(x.b, -1) }).code, 'INPUT');
+  assert.ok(hantar(x, x.ta, { tarikh: hari(x.b, 30), guru_id: '' }).ok);
+});
+
+test('submitSesi menolak input tidak sah dan murid dua kali sehari', () => {
+  const x = sedia();
+  const satu = [{ murid_id: x.ids[0], status: 'HADIR' }];
+  assert.strictEqual(hantar(x, x.token, { guru_id: 'tiada' }).code, 'GURU');
+  assert.strictEqual(hantar(x, x.token, { rehat_id: 'R9' }).code, 'INPUT');
+  assert.strictEqual(hantar(x, x.token, { tarikh: '2027-02-30' }).code, 'INPUT');
+  assert.strictEqual(hantar(x, x.token, { rekod: [{ murid_id: 'x', status: 'HADIR' }] }).code, 'INPUT');
+  assert.strictEqual(hantar(x, x.token, { rekod: [{ murid_id: x.ids[0], status: '=1' }] }).code, 'INPUT');
+  assert.strictEqual(hantar(x, x.token, { rekod: satu.concat(satu) }).code, 'INPUT');
+  assert.ok(hantar(x, x.token, { rekod: satu }).ok);
+  assert.strictEqual(hantar(x, x.token, { rehat_id: 'R2', rekod: satu }).code, 'INPUT');
+});
+
+test('Sheet melebihi 1000 baris masih boleh ditulis', () => {
+  const x = sedia(600);
+  assert.ok(hantar(x, x.token, { tarikh: hari(x.b, 1) }).ok);
+  assert.ok(hantar(x, x.token).ok);
+  assert.strictEqual(x.b.sheets.Kehadiran.rows.length, 1201);
+  const lagi = Array.from({ length: 700 }, (_, i) => ({ nama: 'Baru ' + i, kelas: '3 Cerdik' }));
+  assert.ok(x.b.call({ action: 'uploadMurid', token: x.ta, rows: lagi }).ok);
+  assert.strictEqual(x.b.sheets.Murid.rows.length, 1301);
+});

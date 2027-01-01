@@ -1,5 +1,5 @@
 /**
- * e-RMT SK Batu Sembilan - API (Fasa 0 hingga 2)
+ * e-RMT SK Batu Sembilan - API (Fasa 0 hingga 3)
  * Rujuk docs/05-BSD.md. Tiada PIN atau rahsia ditulis dalam kod ini.
  */
 
@@ -23,7 +23,7 @@ var TAB = {
 var LAJUR_TEKS = {
   Rehat: ['masa'],
   Sesi: ['id', 'tarikh'],
-  Kehadiran: ['sesi_id', 'tarikh']
+  Kehadiran: ['sesi_id', 'tarikh', 'nama', 'kelas']
 };
 
 /* ---------- Fasa 0: setup ---------- */
@@ -114,6 +114,10 @@ function doPost(e) {
     if (!sesi) return json_(ralat_('TOKEN', 'Sila masukkan PIN semula.'));
 
     if (req.action === 'bootstrap') return json_(bootstrap_(sesi));
+    if (req.action === 'getHarian') return json_(getHarian_(req));
+    if (req.action === 'submitSesi') {
+      return json_(denganKunci_(function () { return submitSesi_(req, sesi); }));
+    }
     if (TINDAKAN_MURID.hasOwnProperty(req.action)) {
       return json_(denganKunci_(function () { return TINDAKAN_MURID[req.action](req, sesi); }));
     }
@@ -508,6 +512,7 @@ function tulis_(nama, senarai) {
   while (nilai.length < sheet.getLastRow() - 1) {
     nilai.push(header.map(function () { return ''; }));
   }
+  pastikanBaris_(sheet, nilai.length + 1);
   // Teks kekal teks: "1/2" tidak boleh jadi tarikh
   header.forEach(function (h, i) {
     if (['id', 'nama', 'kelas', 'rehat_id', 'masa'].indexOf(h) >= 0) {
@@ -516,6 +521,197 @@ function tulis_(nama, senarai) {
   });
   sheet.getRange(1, 1, 1, header.length).setValues([header]);
   sheet.getRange(2, 1, nilai.length, header.length).setValues(nilai);
+}
+
+/* ---------- Fasa 3: kehadiran ---------- */
+
+var HAD_HARI_GURU = 3;
+var STATUS_SAH = { HADIR: true, TIDAK_HADIR: true };
+
+function getHarian_(req) {
+  var tarikh = String(req.tarikh || '');
+  if (!tarikhSah_(tarikh)) return ralat_('INPUT', 'Tarikh tidak sah.');
+
+  var rekod = {};
+  baca_('Kehadiran').forEach(function (k) {
+    if (teksTarikh_(k.tarikh) !== tarikh) return;
+    (rekod[k.sesi_id] = rekod[k.sesi_id] || []).push({
+      murid_id: String(k.murid_id), nama: String(k.nama), kelas: String(k.kelas), status: String(k.status)
+    });
+  });
+
+  var nama = namaGuru_();
+  return {
+    ok: true,
+    tarikh: tarikh,
+    sesi: baca_('Sesi')
+      .filter(function (s) { return teksTarikh_(s.tarikh) === tarikh; })
+      .map(function (s) { return ringkasSesi_(s, nama, rekod[s.id] || []); })
+  };
+}
+
+function submitSesi_(req, sesi) {
+  var tarikh = String(req.tarikh || '');
+  if (!tarikhSah_(tarikh)) return ralat_('INPUT', 'Tarikh tidak sah.');
+  var umur = bezaHari_(tarikh, Utilities.formatDate(new Date(), ZON, 'yyyy-MM-dd'));
+  if (umur < 0) return ralat_('INPUT', 'Tarikh masa depan tidak dibenarkan.');
+  if (sesi.role !== 'admin' && umur > HAD_HARI_GURU) {
+    return ralat_('LEWAT', 'Rekod melebihi 3 hari. Hubungi admin.');
+  }
+
+  var requestId = String(req.request_id || '');
+  if (!/^[A-Za-z0-9-]{8,64}$/.test(requestId)) return ralat_('INPUT', 'Permintaan tidak sah.');
+
+  var nama = namaGuru_();
+  var guruId = String(req.guru_id || '');
+  var guruAktif = baca_('Guru').some(function (g) { return String(g.id) === guruId && aktif_(g); });
+  if (!guruAktif) {
+    if (sesi.role !== 'admin') return ralat_('GURU', 'Pilih nama anda semula.');
+    guruId = 'ADMIN';
+  }
+
+  var rehatId = String(req.rehat_id || '');
+  if (!baca_('Rehat').some(function (r) { return String(r.id) === rehatId; })) {
+    return ralat_('INPUT', 'Waktu rehat tidak wujud.');
+  }
+
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sesiId = tarikh + '_' + rehatId;
+  var semuaSesi = baca_('Sesi');
+  var baris = -1;
+  for (var i = 0; i < semuaSesi.length; i++) {
+    if (String(semuaSesi[i].id) === sesiId) baris = i;
+  }
+  var sedia = baris >= 0 ? semuaSesi[baris] : null;
+
+  // Hantaran yang sama diulang (contohnya internet terputus selepas disimpan)
+  if (sedia && String(sedia.request_id) === requestId) return { ok: true, versi: Number(sedia.versi) };
+
+  var nilai = ss.getSheetByName('Kehadiran').getDataRange().getValues();
+  var h = TAB.Kehadiran;
+  var lajur = function (r, medan) { return r[h.indexOf(medan)]; };
+  var dalamSesi = {};  // murid_id -> nombor baris
+  var diSesiLain = {};
+  for (var j = 1; j < nilai.length; j++) {
+    if (teksTarikh_(lajur(nilai[j], 'tarikh')) !== tarikh) continue;
+    if (String(lajur(nilai[j], 'sesi_id')) === sesiId) dalamSesi[lajur(nilai[j], 'murid_id')] = j + 1;
+    else diSesiLain[lajur(nilai[j], 'murid_id')] = true;
+  }
+
+  if (sedia && Number(req.versi) !== Number(sedia.versi)) {
+    var rekodSedia = Object.keys(dalamSesi).map(function (id) {
+      var r = nilai[dalamSesi[id] - 1];
+      return { murid_id: id, nama: String(lajur(r, 'nama')), kelas: String(lajur(r, 'kelas')), status: String(lajur(r, 'status')) };
+    });
+    var konflik = ralat_('KONFLIK', 'Sesi ini sudah direkodkan.');
+    konflik.sesi = ringkasSesi_(sedia, nama, rekodSedia);
+    return konflik;
+  }
+
+  var murid = {};
+  baca_('Murid').forEach(function (m) { murid[m.id] = m; });
+  var rekod = Array.isArray(req.rekod) ? req.rekod : [];
+  if (!rekod.length || rekod.length > HAD_BARIS) return ralat_('INPUT', 'Tiada rekod murid.');
+
+  var dilihat = {};
+  var tukar = [];
+  var tambah = [];
+  for (var k = 0; k < rekod.length; k++) {
+    var id = String((rekod[k] || {}).murid_id);
+    var status = String((rekod[k] || {}).status);
+    if (!STATUS_SAH.hasOwnProperty(status) || dilihat.hasOwnProperty(id)) return ralat_('INPUT', 'Rekod tidak sah.');
+    dilihat[id] = true;
+    if (dalamSesi.hasOwnProperty(id)) {
+      tukar.push([dalamSesi[id], status]);
+      continue;
+    }
+    if (!murid.hasOwnProperty(id)) return ralat_('INPUT', 'Murid tidak wujud. Muat semula halaman.');
+    if (diSesiLain[id]) return ralat_('INPUT', murid[id].nama + ' sudah direkodkan dalam waktu rehat lain.');
+    tambah.push([sesiId, tarikh, id, String(murid[id].nama), String(murid[id].kelas), status]);
+  }
+
+  // Kehadiran ditulis dahulu; Sesi terakhir, supaya cubaan semula selamat
+  var lembar = ss.getSheetByName('Kehadiran');
+  tukar.forEach(function (t) {
+    if (nilai[t[0] - 1][h.indexOf('status')] !== t[1]) {
+      lembar.getRange(t[0], h.indexOf('status') + 1).setValues([[t[1]]]);
+    }
+  });
+  if (tambah.length) tambahBaris_('Kehadiran', tambah);
+
+  var kini = new Date();
+  var rekodSesi = sedia || {
+    id: sesiId, tarikh: tarikh, rehat_id: rehatId, guru_id: guruId, dihantar_pada: kini, versi: 0
+  };
+  if (sedia) {
+    rekodSesi.dikemaskini_oleh = sesi.role === 'admin' ? 'ADMIN' : guruId;
+    rekodSesi.dikemaskini_pada = kini;
+  }
+  rekodSesi.versi = Number(rekodSesi.versi) + 1;
+  rekodSesi.request_id = requestId;
+  var isi = TAB.Sesi.map(function (medan) { return rekodSesi[medan] == null ? '' : rekodSesi[medan]; });
+
+  // Cari baris sebenar (mungkin ada baris kosong di tengah)
+  var lembarSesi = ss.getSheetByName('Sesi');
+  var semua = lembarSesi.getDataRange().getValues();
+  var nombor = 0;
+  for (var n = 1; n < semua.length; n++) {
+    if (String(semua[n][0]) === sesiId) nombor = n + 1;
+  }
+  if (nombor) lembarSesi.getRange(nombor, 1, 1, isi.length).setValues([isi]);
+  else tambahBaris_('Sesi', [isi]);
+
+  return { ok: true, versi: rekodSesi.versi };
+}
+
+function ringkasSesi_(s, nama, rekod) {
+  var oleh = String(s.dikemaskini_oleh || s.guru_id);
+  var bila = s.dikemaskini_pada || s.dihantar_pada;
+  return {
+    rehat_id: String(s.rehat_id),
+    versi: Number(s.versi),
+    oleh_id: oleh,
+    oleh: oleh === 'ADMIN' ? 'Admin' : (nama[oleh] || 'Guru'),
+    masa: bila instanceof Date ? Utilities.formatDate(bila, ZON, 'HH:mm') : '',
+    rekod: rekod
+  };
+}
+
+function namaGuru_() {
+  var nama = {};
+  baca_('Guru').forEach(function (g) { nama[g.id] = String(g.nama); });
+  return nama;
+}
+
+function teksTarikh_(v) {
+  return v instanceof Date ? Utilities.formatDate(v, ZON, 'yyyy-MM-dd') : String(v);
+}
+
+function tarikhSah_(t) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(t)) return false;
+  var d = new Date(t + 'T00:00:00Z');
+  return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === t;
+}
+
+function bezaHari_(dari, hingga) {
+  return Math.round((Date.parse(hingga + 'T00:00:00Z') - Date.parse(dari + 'T00:00:00Z')) / 86400000);
+}
+
+// Sheet baharu hanya ada 1000 baris; tambah jika perlu
+function pastikanBaris_(sheet, perlu) {
+  var ada = sheet.getMaxRows();
+  if (perlu > ada) sheet.insertRowsAfter(ada, perlu - ada + 500);
+}
+
+function tambahBaris_(nama, baris) {
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(nama);
+  var mula = sheet.getLastRow() + 1;
+  pastikanBaris_(sheet, mula + baris.length - 1);
+  var header = TAB[nama];
+  (LAJUR_TEKS[nama] || []).forEach(function (l) {
+    sheet.getRange(mula, header.indexOf(l) + 1, baris.length, 1).setNumberFormat('@');
+  });
+  sheet.getRange(mula, 1, baris.length, header.length).setValues(baris);
 }
 
 /** Baca satu tab sebagai senarai objek mengikut header. */
