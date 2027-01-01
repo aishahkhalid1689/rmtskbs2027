@@ -21,8 +21,7 @@
     kehadiran: 'M9 11l3 3L22 4M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11',
     laporan: 'M3 3v18h18M8 17v-5M13 17V8M18 17v-9',
     murid: 'M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8M22 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75',
-    tetapan: 'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6',
-    mangkuk: 'M3 11h18a9 9 0 01-18 0zM8 7c-1-1.5 1-2.5 0-4M12 7c-1-1.5 1-2.5 0-4M16 7c-1-1.5 1-2.5 0-4'
+    tetapan: 'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6'
   };
 
   var SKRIN = {
@@ -59,6 +58,10 @@
     path.setAttribute('d', IKON[nama]);
     svg.append(path);
     return svg;
+  }
+
+  function lencana() {
+    return el('img', { src: 'ikon/lencana.png', alt: '', class: 'lambang' });
   }
 
   function simpan(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
@@ -264,10 +267,10 @@
 
     app.replaceChildren(el('main', { class: 'masuk' },
       el('form', { class: 'kad', onsubmit: hantar }, [
-        ikon('mangkuk', 'logo'),
-        el('h1', {}, role === 'admin' ? 'PIN Admin' : 'e-RMT'),
-        el('p', { class: 'nota' }, role === 'admin'
-          ? 'Untuk admin sahaja.' : 'SK Batu Sembilan. Masukkan PIN guru.'),
+        el('img', { src: 'ikon/logo.webp', width: '640', height: '739',
+          class: role === 'admin' ? 'logo kecil' : 'logo', alt: 'Sistem RMT, SK Batu 9 Cheras' }),
+        el('h1', { class: role === 'admin' ? '' : 'sembunyi' }, role === 'admin' ? 'PIN Admin' : 'e-RMT'),
+        el('p', { class: 'nota' }, role === 'admin' ? 'Untuk admin sahaja.' : 'Masukkan PIN guru.'),
         input, mesej, butang, lain
       ])));
     input.focus();
@@ -512,6 +515,7 @@
           return;
         }
         var kepala = el('div', { class: 'cetak-sahaja' }, [
+          lencana(),
           el('h2', {}, 'SK Batu Sembilan: Kehadiran Rancangan Makanan Tambahan (RMT)'),
           el('p', {}, 'Laporan ' + jenis.value + ', ' + namaTempoh(jenis.value, nilai))
         ]);
@@ -854,6 +858,7 @@
       ]);
     });
     return el('div', { class: 'cetak-sahaja' }, [
+      lencana(),
       el('h2', {}, 'SK Batu Sembilan: Senarai Murid Rancangan Makanan Tambahan (RMT)'),
       el('p', {}, 'Jumlah: ' + jumlah + ' murid. Tarikh cetak: ' + namaTempoh('harian', hariIni()))
     ].concat(bahagian));
@@ -1206,7 +1211,7 @@
       menu,
       el('div', { class: 'dengan-nav' }, el('main', { class: 'kandungan' }, [
         el('header', { class: 'atas' }, [
-          el('span', { class: 'jenama' }, s.role === 'admin' ? 'e-RMT (Admin)' : 'e-RMT'),
+          el('span', { class: 'jenama' }, [lencana(), s.role === 'admin' ? 'e-RMT (Admin)' : 'e-RMT']),
           tindakan
         ])
       ].concat(badan))));

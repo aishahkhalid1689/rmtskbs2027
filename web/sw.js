@@ -1,9 +1,9 @@
 /* Rangkaian dahulu supaya kemas kini terus sampai; salinan disimpan untuk offline. */
-var CACHE = 'ermt-v3';
+var CACHE = 'ermt-v4';
 var FAIL = [
   './', 'styles.css', 'config.js', 'simpanan.js', 'app.js',
   'vendor/xlsx.full.min.js', 'manifest.webmanifest',
-  'ikon/ikon-192.png', 'ikon/ikon-512.png'
+  'ikon/ikon-192.png', 'ikon/ikon-512.png', 'ikon/logo.webp', 'ikon/lencana.png'
 ];
 var HAD_TUNGGU = 4000; // internet lemah di kantin
 

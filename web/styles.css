@@ -29,7 +29,11 @@ button:disabled { background: #d5d8d7; border-color: #d5d8d7; color: var(--teks-
   font-size: 24px; letter-spacing: 4px; border: 2px solid #cfd6d4; border-radius: 10px; }
 .masuk button { width: 100%; margin-top: 8px; }
 .senarai-nama { display: grid; gap: 0; max-height: 50vh; overflow-y: auto; }
-.logo { width: 72px; height: 72px; color: var(--teal); }
+.logo { display: block; width: 100%; max-width: 260px; height: auto; margin: 0 auto 8px; }
+.logo.kecil { max-width: 140px; }
+.lambang { width: 44px; height: auto; vertical-align: middle; margin-right: 8px; }
+.cetak-sahaja .lambang { width: 72px; }
+.sembunyi { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* Rangka dan navigasi: telefon dahulu */
 .kandungan { max-width: 1200px; margin: 0 auto; padding: 16px 16px 96px; }
