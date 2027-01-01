@@ -1,0 +1,44 @@
+# e-RMT: Panduan Fasa 0 dan Fasa 1
+
+Guna akaun Google rasmi sekolah atau unit HEM.
+
+## Fasa 0: Sheet, setupSystem() dan repo
+
+1. Buka https://sheets.new dan namakan `e-RMT SK Batu Sembilan`. Jangan kongsi selain dengan admin.
+2. Dalam Sheet: **Extensions > Apps Script**.
+3. Padam kod contoh, tampal seluruh isi `apps-script/Code.gs`, tekan **Save**.
+4. Di bar atas pilih fungsi `setupSystem`, tekan **Run**.
+5. Benarkan akses. Jika keluar "Google hasn't verified this app": **Advanced > Go to (nama projek)**. Ini skrip anda sendiri.
+6. Buka **Execution log** dan catat `PIN GURU` dan `PIN ADMIN`. Ia tidak dipaparkan lagi.
+7. Repo GitHub sudah ada.
+
+**Semak:** enam tab wujud (Murid, Rehat, Kelas, Guru, Sesi, Kehadiran) dan Rehat mempunyai Rehat 1 dan Rehat 2.
+Tab kosong `Sheet1` boleh dibiarkan atau dipadam.
+
+Terlupa PIN: jalankan `resetPin`. Dua PIN baharu dijana dan semua telefon perlu masuk semula.
+
+## Fasa 1: API, akses dan rangka skrin
+
+1. Dalam Apps Script: **Deploy > New deployment**, pilih jenis **Web app**.
+   - Execute as: **Me**
+   - Who has access: **Anyone**
+2. Salin URL yang berakhir dengan `/exec`. Buka dalam browser: patut keluar `{"ok":true,"message":"e-RMT API aktif"}`.
+3. Di GitHub, buka `web/config.js`, tekan ikon pensel, tampal URL antara tanda petik `API_URL`, kemudian **Commit changes** pada branch yang sama.
+4. Dalam tab `Guru`, isi satu baris untuk ujian: `G1` | nama anda | `TRUE`. (Skrin urus guru dibina pada Fasa 2.)
+5. Muat turun ZIP repo (butang **Code > Download ZIP**), ekstrak, dan buka `web/index.html` di laptop.
+
+Setiap kali `Code.gs` diubah: **Deploy > Manage deployments > Edit > Version: New version > Deploy**.
+
+## Senarai semak ujian
+
+| Ujian | Lulus bila |
+|-------|-----------|
+| Masuk PIN salah | "PIN tidak betul" |
+| Masuk PIN guru, pilih nama | Dashboard keluar dengan nama anda |
+| Tutup dan buka semula | Terus ke Dashboard, tanpa PIN |
+| Tekan Admin, masuk PIN guru | Ditolak |
+| Tekan Admin, masuk PIN admin | Menu Tetapan muncul |
+| Tekan Keluar | Diminta PIN semula |
+| PIN salah 10 kali | "Terlalu banyak cubaan", dikunci 15 minit |
+
+Buat ujian kunci paling akhir.
