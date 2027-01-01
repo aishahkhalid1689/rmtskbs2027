@@ -117,4 +117,4 @@ Kemas kini `Code.gs` dan deploy **New version**. Laman di Cloudflare dikemas kin
 
 ## Cetak senarai murid RMT
 
-Buka **Murid RMT** dan tekan **Cetak senarai RMT / PDF**. Hanya pilihan yang sudah disimpan dicetak. `Code.gs` tidak berubah.
+Buka **Murid RMT** dan tekan **Muat turun Excel** atau **Cetak / PDF** (guru dan admin). Hanya pilihan yang sudah disimpan dicetak. `Code.gs` tidak berubah.

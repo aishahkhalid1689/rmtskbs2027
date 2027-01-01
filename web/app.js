@@ -804,32 +804,59 @@
     // Semasa cetak, hanya senarai RMT yang keluar
     badan = badan.filter(Boolean);
     badan.forEach(function (x) { x.classList.add('tak-cetak'); });
-    var cetak = el('button', { class: 'sekunder tak-cetak', onclick: function () {
-      if (Object.keys(pilihan).length && !window.confirm(
-        'Ada pilihan belum disimpan. Senarai dicetak tanpa perubahan itu. Teruskan?')) return;
-      window.print();
-    } }, 'Cetak senarai RMT / PDF');
-    return [el('p', { class: 'tak-cetak' }, cetak), senaraiCetak()].concat(badan);
+    var status = el('span', { class: 'ralat', role: 'alert' });
+    var sahTeruskan = function () {
+      return !Object.keys(pilihan).length || window.confirm(
+        'Ada pilihan belum disimpan. Senarai dikeluarkan tanpa perubahan itu. Teruskan?');
+    };
+    var excel = el('button', { onclick: function () {
+      if (!sahTeruskan()) return;
+      status.textContent = '';
+      muatPustakaExcel().then(muatTurunExcel).catch(function (err) { status.textContent = err.message; });
+    } }, 'Muat turun Excel');
+    var cetak = el('button', { class: 'sekunder', onclick: function () {
+      if (sahTeruskan()) window.print();
+    } }, 'Cetak / PDF');
+    return [el('div', { class: 'baris tak-cetak' }, [excel, cetak, status]), senaraiCetak()].concat(badan);
   }
 
-  // Senarai murid RMT yang sudah disimpan, disusun ikut waktu rehat, kelas dan nama
-  function senaraiCetak() {
+  // Murid RMT yang sudah disimpan, ikut waktu rehat, kemudian kelas dan nama
+  function rmtIkutRehat() {
     var rehatKelas = {};
     data.kelas.forEach(function (k) { rehatKelas[k.kelas] = k.rehat_id; });
     var rmt = data.murid.filter(function (m) { return m.rmt; })
       .sort(function (x, y) { return banding(x.kelas, y.kelas) || banding(x.nama, y.nama); });
-    var bahagian = data.rehat.concat([{ id: '', nama: 'Belum ditetapkan' }]).map(function (r) {
-      var murid = rmt.filter(function (m) { return (rehatKelas[m.kelas] || '') === r.id; });
-      if (!murid.length) return null;
+    return data.rehat.concat([{ id: '', nama: 'Belum ditetapkan' }]).map(function (r) {
+      return { rehat: r, murid: rmt.filter(function (m) { return (rehatKelas[m.kelas] || '') === r.id; }) };
+    }).filter(function (k) { return k.murid.length; });
+  }
+
+  function muatTurunExcel() {
+    var baris = [['BIL', 'NAMA', 'KELAS', 'WAKTU REHAT']];
+    rmtIkutRehat().forEach(function (k) {
+      k.murid.forEach(function (m) { baris.push([baris.length, m.nama, m.kelas, k.rehat.nama]); });
+    });
+    var helaian = window.XLSX.utils.aoa_to_sheet(baris);
+    helaian['!cols'] = [{ wch: 5 }, { wch: 45 }, { wch: 16 }, { wch: 16 }];
+    var buku = window.XLSX.utils.book_new();
+    window.XLSX.utils.book_append_sheet(buku, helaian, 'Murid RMT');
+    window.XLSX.writeFile(buku, 'Murid-RMT-' + hariIni() + '.xlsx');
+  }
+
+  function senaraiCetak() {
+    var kumpulan = rmtIkutRehat();
+    var jumlah = kumpulan.reduce(function (n, k) { return n + k.murid.length; }, 0);
+    var bahagian = kumpulan.map(function (k) {
+      var r = k.rehat;
       return el('section', {}, [
-        el('h3', {}, r.nama + (r.masa ? ' (' + r.masa + ')' : '') + ': ' + murid.length + ' murid'),
-        jadual(['Bil', 'Nama', 'Kelas'], murid.map(function (m, i) { return [i + 1, m.nama, m.kelas]; }))
+        el('h3', {}, r.nama + (r.masa ? ' (' + r.masa + ')' : '') + ': ' + k.murid.length + ' murid'),
+        jadual(['Bil', 'Nama', 'Kelas'], k.murid.map(function (m, i) { return [i + 1, m.nama, m.kelas]; }))
       ]);
     });
     return el('div', { class: 'cetak-sahaja' }, [
       el('h2', {}, 'SK Batu Sembilan: Senarai Murid Rancangan Makanan Tambahan (RMT)'),
-      el('p', {}, 'Jumlah: ' + rmt.length + ' murid. Tarikh cetak: ' + namaTempoh('harian', hariIni()))
-    ].concat(bahagian.filter(Boolean)));
+      el('p', {}, 'Jumlah: ' + jumlah + ' murid. Tarikh cetak: ' + namaTempoh('harian', hariIni()))
+    ].concat(bahagian));
   }
 
   function senaraiKelas() {
