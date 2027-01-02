@@ -354,6 +354,42 @@
     return el('div', { class: 'statistik ' + kelas }, [el('span', {}, label), el('strong', {}, String(angka))]);
   }
 
+  /* ---------- Menu RMT (Sumber: MENU RMT 2027) ---------- */
+
+  var HARI = ['Isnin', 'Selasa', 'Rabu', 'Khamis', 'Jumaat'];
+  var MENU = {
+    ganjil: [['Nasi Ayam', 'Buah Betik'], ['Roti Canai + Kuah Dhal', 'Buah Tembikai'],
+      ['Nasi Paprik', 'Buah Pisang'], ['Nasi Putih + Kari Ayam', 'Buah Betik'], ['Nasi Lemak', 'Buah Pisang']],
+    genap: [['Nasi Lemak', 'Buah Pisang'], ['Soto Ayam', 'Buah Oren'], ['Nasi Putih + Kari Ayam', 'Buah Betik'],
+      ['Makaroni Goreng', 'Buah Pisang'], ['Nasi Goreng Kampung', 'Buah Tembikai']]
+  };
+
+  // Minggu dalam bulan (Isnin hingga Ahad). 1-3 Jan 2027 = Minggu 1, 4-8 Jan = Minggu 2.
+  // Jika 1 hari bulan jatuh pada Sabtu atau Ahad, hujung minggu itu tidak dikira.
+  function mingguMenu(tarikh) {
+    var hariBulan = Number(tarikh.slice(8, 10));
+    var mula = (new Date(tarikh.slice(0, 8) + '01T00:00:00Z').getUTCDay() + 6) % 7; // Isnin = 0
+    return Math.floor((hariBulan - 1 + mula) / 7) + (mula >= 5 ? 0 : 1);
+  }
+
+  function kadMenu() {
+    var t = hariIni();
+    var hari = (new Date(t + 'T00:00:00Z').getUTCDay() + 6) % 7;
+    var minggu = mingguMenu(t);
+    var menu = hari < 5 ? MENU[minggu % 2 ? 'ganjil' : 'genap'][hari] : null;
+    var penuh = [['Minggu 1, 3 dan 5', MENU.ganjil], ['Minggu 2 dan 4', MENU.genap]].map(function (g) {
+      return el('div', {}, [el('h3', {}, g[0]), jadual(['Hari', 'Menu utama', 'Buah'], g[1].map(function (m, i) {
+        return [HARI[i], m[0], m[1]];
+      }))]);
+    });
+    return el('section', { class: 'kad menu' }, [
+      el('h2', {}, 'Menu hari ini'),
+      menu ? el('p', { class: 'menu-utama' }, menu[0] + ' + ' + menu[1]) : el('p', {}, 'Tiada menu hari ini'),
+      menu ? el('p', { class: 'nota' }, HARI[hari] + ', Minggu ' + minggu) : null,
+      el('details', {}, [el('summary', {}, 'Lihat semua menu')].concat(penuh))
+    ]);
+  }
+
   function skrinDashboard() {
     var isi = el('div', { class: 'isi' }, el('p', { class: 'nota' }, 'Sedang memuatkan'));
     var t = hariIni();
@@ -415,7 +451,7 @@
     }
 
     muat();
-    return [isi];
+    return [kadMenu(), isi];
   }
 
   /* ---------- S-04 Laporan ---------- */

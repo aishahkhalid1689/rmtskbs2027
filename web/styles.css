@@ -139,3 +139,7 @@ button.hadir:disabled { color: var(--teks-2); }
   thead { display: table-header-group; }
   tr { break-inside: avoid; }
 }
+
+/* Menu RMT */
+.menu-utama { font-size: 22px; font-weight: 600; margin-bottom: 4px; }
+summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--teal); font-weight: 600; }
